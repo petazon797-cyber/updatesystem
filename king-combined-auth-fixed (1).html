@@ -1,0 +1,3474 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>King Travel · POS & E-Ticket</title>
+
+<!-- External libs -->
+<script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<!-- Firebase v10 module (for E-Ticket) -->
+<script type="module">
+  import { initializeApp as initApp2 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
+  import {
+    getFirestore, collection, addDoc, getDocs, deleteDoc, doc, orderBy, query, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAJLqhPU-51twgJw0fp5Q-u9iBwHFx7xA8",
+    authDomain: "king-pos-and-tickets.firebaseapp.com",
+    projectId: "king-pos-and-tickets",
+    storageBucket: "king-pos-and-tickets.firebasestorage.app",
+    messagingSenderId: "870841528478",
+    appId: "1:870841528478:web:a8d145acc8df8073888b8f",
+    measurementId: "G-TRP931BEBD"
+  };
+
+  const app2 = initApp2(firebaseConfig, "ticket-app");
+  getAnalytics(app2);
+  const db2 = getFirestore(app2);
+
+  window.saveTicketToFirestore = async function(data) {
+    try {
+      await addDoc(collection(db2, "tickets"), { ...data, savedAt: serverTimestamp() });
+      return true;
+    } catch(e) { console.error("Firestore save error:", e); return false; }
+  };
+  window.loadTicketsFromFirestore = async function() {
+    try {
+      const q = query(collection(db2, "tickets"), orderBy("savedAt", "desc"));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch(e) { console.error("Firestore load error:", e); return []; }
+  };
+  window.deleteTicketFromFirestore = async function(id) {
+    try {
+      await deleteDoc(doc(db2, "tickets", id));
+      return true;
+    } catch(e) { console.error("Firestore delete error:", e); return false; }
+  };
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=DM+Sans:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+/* ══════════════════════════════
+   APP SHELL - TAB SWITCHER
+══════════════════════════════ */
+* { box-sizing: border-box; }
+.app-shell-nav {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  background: #fff;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  z-index: 9990;
+  box-shadow: 0 -4px 20px rgba(26,58,92,.10);
+}
+body.dark .app-shell-nav {
+  background: #162330;
+  border-top-color: #254158;
+}
+.shell-tab {
+  flex: 1;
+  padding: 10px 4px 8px;
+  text-align: center;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: #94a3b8;
+  font-family: 'DM Sans', sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: .2s;
+}
+.shell-tab span {
+  font-size: .58rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.shell-tab.active { color: #1d6a7a; }
+.shell-tab.active svg { stroke: #1d6a7a; }
+.app-section { display: none; padding-bottom: 70px; }
+.app-section.active { display: block; }
+/* Ticket section needs no extra padding on top */
+#section-ticket { background: #f0f4f8; min-height: 100vh; }
+
+
+:root{
+  --navy:#1a3a5c;--teal:#1d6a7a;--teal-l:#2a8fa3;--teal-pale:#e8f4f7;
+  --gold:#c9a84c;--gold-l:#f0d878;
+  --bg:#eef4f7;--white:#fff;
+  --g50:#f8fafc;--g100:#f1f5f9;--g200:#e2e8f0;--g300:#cbd5e1;
+  --g400:#94a3b8;--g500:#64748b;--g600:#475569;--g800:#1e293b;
+  --mlbb:#9b27af;--mlbb-l:#f3e8ff;
+  --green:#16a34a;--green-l:#dcfce7;
+  --red:#ef4444;--red-l:#fef2f2;
+  --orange:#ea580c;--orange-l:#fff7ed;
+  --radius:16px;--shadow:0 4px 20px rgba(26,58,92,.10);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);min-height:100vh;padding-bottom:80px;transition:background .3s,color .3s}
+body.dark{--bg:#0f1923;--white:#162330;--g50:#1a2d3e;--g100:#1e3347;--g200:#254158;--g300:#2e5270;--g400:#5a8099;--g500:#7aa0b8;--g600:#a0c0d0;--g800:#e2f0f8}
+
+/* HEADER */
+.hdr{background:linear-gradient(135deg,#0a1f35 0%,#1d6a7a 60%,#1a3a5c 100%);padding:18px 20px 22px;position:relative;overflow:hidden}
+.hdr::before{content:'';position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.04) 1px,transparent 1px);background-size:20px 20px}
+.hdr-inner{max-width:540px;margin:auto;position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{width:42px;height:42px;background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.25);border-radius:11px;display:flex;align-items:center;justify-content:center}
+.brand-name{font-family:'Playfair Display',serif;color:#fff;font-size:1.05rem;line-height:1.1}
+.brand-name small{display:block;font-family:'DM Sans',sans-serif;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.5);font-weight:400}
+.hdr-actions{display:flex;gap:8px;align-items:center}
+.hdr-btn{background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.22);color:#fff;font-family:'DM Sans',sans-serif;font-size:.72rem;font-weight:700;letter-spacing:.05em;padding:7px 14px;border-radius:30px;cursor:pointer;transition:.2s}
+.hdr-btn:hover{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.4)}
+.dark-toggle{width:34px;height:34px;padding:0;border-radius:50%;font-size:1rem;display:flex;align-items:center;justify-content:center}
+
+/* NAV */
+.nav-wrap{background:var(--white);border-bottom:1px solid var(--g200);position:sticky;top:0;z-index:50;box-shadow:0 2px 8px rgba(26,58,92,.06)}
+.nav-inner{max-width:540px;margin:auto;display:flex}
+.nav-tab{flex:1;padding:9px 4px 8px;text-align:center;color:var(--g400);cursor:pointer;border-bottom:2.5px solid transparent;transition:.2s;background:none;border-top:none;border-left:none;border-right:none;font-family:'DM Sans',sans-serif;display:flex;flex-direction:column;align-items:center;gap:3px}
+.nav-tab svg{transition:.2s}
+.nav-tab span{font-size:.58rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1}
+.nav-tab.active{color:var(--teal);border-bottom-color:var(--teal)}
+
+/* MAIN */
+.main{max-width:540px;margin:auto;padding:18px 14px 0}
+.page{display:none}.page.active{display:block}
+
+/* CARD */
+.card{background:var(--white);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden;position:relative}
+.card-hd{padding:14px 18px 0;display:flex;align-items:center;gap:8px}
+.card-hd-icon{width:30px;height:30px;border-radius:8px;background:var(--teal-pale);display:flex;align-items:center;justify-content:center;font-size:.85rem}
+.card-title{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal)}
+.card-body{padding:14px 18px 18px}
+
+/* LOCK */
+.lock-ov{display:none;position:absolute;inset:0;background:rgba(255,255,255,.97);z-index:100;border-radius:var(--radius);align-items:center;justify-content:center;flex-direction:column;gap:8px;text-align:center}
+body.dark .lock-ov{background:rgba(22,35,48,.97)}
+
+/* FORM */
+.fl{display:flex;gap:12px;margin-bottom:14px}.fl>div{flex:1}
+.fw{margin-bottom:14px}
+.lbl{font-size:.67rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin-bottom:5px;display:block}
+input[type=number],input[type=text],input[type=date],select{width:100%;padding:11px 13px;border:1.5px solid var(--g300);border-radius:10px;font-family:'DM Sans',sans-serif;font-size:.88rem;color:var(--g800);background:var(--g50);transition:.2s;outline:none;-webkit-appearance:none;appearance:none}
+input:focus,select:focus{border-color:var(--teal-l);box-shadow:0 0 0 3px rgba(42,143,163,.12);background:var(--white)}
+input::placeholder{color:var(--g400)}
+#scRate{font-family:'Space Mono',monospace;font-weight:700;color:var(--teal);background:var(--teal-pale);border-color:var(--teal-l);font-size:1rem}
+body.dark input,body.dark select{background:var(--g100);border-color:var(--g300);color:var(--g800)}
+body.dark #scRate{background:rgba(29,106,122,.2)}
+
+/* PILLS */
+.pills{display:flex;gap:8px;margin-bottom:14px}
+.pill{flex:1;padding:10px;border-radius:10px;border:2px solid var(--g300);background:var(--g50);font-family:'DM Sans',sans-serif;font-size:.8rem;font-weight:700;color:var(--g400);cursor:pointer;transition:.18s;text-align:center}
+.pill.am{border-color:var(--mlbb);background:var(--mlbb-l);color:var(--mlbb)}
+.pill.at{border-color:var(--green);background:var(--green-l);color:var(--green)}
+
+/* QUICK AMT */
+.quick-amts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.qa-btn{padding:6px 12px;border-radius:8px;border:1.5px solid var(--g300);background:var(--g50);font-size:.75rem;font-weight:700;color:var(--g600);cursor:pointer;transition:.15s;font-family:'Space Mono',monospace}
+.qa-btn:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-pale)}
+
+/* SAVE BTN */
+.save-btn{width:100%;padding:14px;background:linear-gradient(120deg,var(--navy) 0%,var(--teal) 100%);color:#fff;border:none;border-radius:12px;font-family:'DM Sans',sans-serif;font-size:.9rem;font-weight:700;letter-spacing:.05em;cursor:pointer;transition:.2s;margin-top:4px}
+.save-btn:hover{opacity:.9}
+.save-btn:active{transform:scale(.99)}
+
+/* TOAST */
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--navy);color:#fff;padding:12px 24px;border-radius:30px;font-size:.83rem;font-weight:600;z-index:99999;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* TX LIST */
+.sec-lbl{font-size:.67rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin:0 0 10px 4px;display:block}
+#salesList{padding-bottom:80px}
+.tx-item{background:var(--white);border-radius:14px;padding:12px 14px;margin-bottom:9px;display:flex;align-items:center;gap:11px;box-shadow:0 2px 8px rgba(26,58,92,.07);transition:.15s}
+.tx-item:hover{transform:translateY(-1px)}
+.tx-ico{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:.95rem;flex-shrink:0}
+.tx-ico.m{background:var(--mlbb-l)}.tx-ico.t{background:var(--green-l)}
+.tx-info{flex:1;min-width:0}
+.tx-desc{font-weight:600;font-size:.83rem;color:var(--g800);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx-meta{font-size:.68rem;color:var(--g400);margin-top:2px;font-family:'Space Mono',monospace}
+.tx-amts{text-align:right;flex-shrink:0}
+.tx-sale{font-family:'Space Mono',monospace;font-size:.8rem;font-weight:700;color:var(--g800)}
+.tx-profit{font-size:.7rem;font-weight:700;color:var(--green);margin-top:2px}
+.tx-actions{display:flex;gap:5px;flex-shrink:0}
+.tx-act-btn{background:none;border:1.5px solid var(--g200);color:var(--g400);width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:.8rem;display:flex;align-items:center;justify-content:center;transition:.15s}
+.tx-act-btn:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-pale)}
+.tx-act-btn.del:hover{border-color:var(--red);color:var(--red);background:var(--red-l)}
+
+/* DASHBOARD */
+.profit-hero{background:linear-gradient(135deg,#0a1f35 0%,#1d6a7a 60%,#1a3a5c 100%);border-radius:var(--radius);padding:22px;margin-bottom:18px;position:relative;overflow:hidden}
+.profit-hero::before{content:'';position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.04) 1px,transparent 1px);background-size:18px 18px}
+.ph-inner{position:relative;z-index:1}
+.ph-label{font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.45);font-weight:600}
+.ph-num{font-family:'Space Mono',monospace;font-size:2rem;font-weight:700;color:#2ecc71;display:block;margin:4px 0 2px}
+.ph-date{font-size:.72rem;color:rgba(255,255,255,.4);font-family:'Space Mono',monospace}
+.stats-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:18px}
+.stat-card{background:var(--white);border-radius:12px;padding:14px;box-shadow:var(--shadow);text-align:center}
+.stat-card small{display:block;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;color:var(--g400);font-weight:600;margin-bottom:4px}
+.stat-card b{font-family:'Space Mono',monospace;font-size:.85rem;color:var(--g800)}
+.stat-card.green b{color:var(--green)}.stat-card.purple b{color:var(--mlbb)}
+
+/* CHART */
+.chart-wrap{background:var(--white);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);margin-bottom:18px}
+.chart-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.chart-title{font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--teal)}
+.chart-tabs{display:flex;gap:6px}
+.ct{padding:5px 12px;border-radius:20px;border:1.5px solid var(--g200);background:var(--g50);font-size:.7rem;font-weight:700;color:var(--g400);cursor:pointer;transition:.15s;font-family:'DM Sans',sans-serif}
+.ct.active{background:var(--teal-pale);border-color:var(--teal);color:var(--teal)}
+
+/* RANK */
+.rank-list{display:flex;flex-direction:column;gap:8px}
+.rank-item{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--g50);border-radius:10px}
+.rank-num{width:22px;height:22px;border-radius:6px;background:var(--teal-pale);color:var(--teal);font-size:.7rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:'Space Mono',monospace}
+.rank-num.r1{background:#ffd700;color:#7a5a00}.rank-num.r2{background:#e0e0e0;color:#555}.rank-num.r3{background:#cd7f32;color:#fff}
+.rank-info{flex:1;font-size:.82rem;font-weight:600;color:var(--g800)}
+.rank-cnt{font-family:'Space Mono',monospace;font-size:.72rem;color:var(--g400)}
+
+/* BALANCE */
+.bal-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bal-card{background:var(--g50);border:1.5px solid var(--g200);border-radius:12px;padding:12px 14px}
+.bal-card-name{font-size:.7rem;font-weight:700;color:var(--g500);margin-bottom:4px}
+.bal-card-amt{font-family:'Space Mono',monospace;font-size:.95rem;font-weight:700;color:var(--g800)}
+.bal-card.pos .bal-card-amt{color:var(--green)}.bal-card.neg .bal-card-amt{color:var(--red)}
+
+/* ADMIN BTNS */
+.adm-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.adm-btn{padding:11px;border:none;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer;transition:.2s}
+.adm-btn:hover{opacity:.85}
+.adm-btn.close{background:linear-gradient(135deg,#c0392b,#e74c3c);color:#fff}
+.adm-btn.open{background:linear-gradient(135deg,#1d6a7a,#2a8fa3);color:#fff}
+.adm-btn.full{grid-column:span 2;background:var(--g100);color:var(--g600)}
+body.dark .adm-btn.full{background:var(--g200);color:var(--g800)}
+
+
+
+/* CUSTOMER */
+.cus-item{background:var(--white);border-radius:12px;padding:12px 14px;margin-bottom:9px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(26,58,92,.07)}
+.cus-avatar{width:38px;height:38px;border-radius:10px;background:var(--teal-pale);color:var(--teal);font-weight:700;font-size:.9rem;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cus-info{flex:1;min-width:0}
+.cus-name{font-weight:700;font-size:.85rem;color:var(--g800)}
+.cus-meta{font-size:.68rem;color:var(--g400);font-family:'Space Mono',monospace;margin-top:2px}
+.cus-total{font-family:'Space Mono',monospace;font-size:.8rem;font-weight:700;color:var(--teal);text-align:right}
+
+/* EXPENSE */
+.exp-item{background:var(--white);border-radius:12px;padding:11px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 6px rgba(26,58,92,.06)}
+.exp-tag{padding:3px 9px;border-radius:20px;font-size:.65rem;font-weight:700;letter-spacing:.06em}
+.exp-tag.sc{background:var(--mlbb-l);color:var(--mlbb)}
+.exp-tag.op{background:var(--orange-l);color:var(--orange)}
+.exp-tag.ot{background:var(--g100);color:var(--g500)}
+
+/* AGENT */
+.agent-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.agent-card{background:var(--g50);border:1.5px solid var(--g200);border-radius:12px;padding:12px}
+.agent-name{font-size:.75rem;font-weight:700;color:var(--g800);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between}
+.agent-stat{display:flex;justify-content:space-between;font-size:.7rem;color:var(--g500);margin-bottom:3px}
+.agent-stat b{color:var(--teal);font-family:'Space Mono',monospace}
+.agent-comm{font-size:.72rem;font-weight:700;color:var(--green)}
+
+/* CALENDAR */
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:8px}
+.cal-day-hdr{text-align:center;font-size:.6rem;font-weight:700;color:var(--g400);padding:4px 0;letter-spacing:.06em}
+.cal-day{border-radius:8px;padding:5px 3px;min-height:44px;cursor:pointer;transition:.15s;position:relative;border:1.5px solid transparent}
+.cal-day:hover{background:var(--teal-pale);border-color:var(--teal-l)}
+.cal-day.today{border-color:var(--gold);background:rgba(201,168,76,.08)}
+.cal-day.selected{background:var(--teal-pale);border-color:var(--teal)}
+.cal-day.has-data::after{content:'';position:absolute;bottom:3px;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:var(--green)}
+.cal-day-num{font-size:.7rem;font-weight:700;color:var(--g600);text-align:center}
+.cal-day.today .cal-day-num{color:var(--teal)}
+.cal-day-profit{font-size:.55rem;font-family:'Space Mono',monospace;color:var(--green);text-align:center;margin-top:1px;line-height:1.2}
+.cal-day.empty{pointer-events:none}
+
+/* RECEIPT */
+.receipt-preview{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px;font-family:'Space Mono',monospace;font-size:.75rem;margin-bottom:14px;display:none}
+.receipt-preview.show{display:block}
+
+/* NOTIFY */
+.notif-dot{width:7px;height:7px;background:var(--red);border-radius:50%;display:inline-block;margin-left:4px;vertical-align:middle}
+
+/* PIN MODAL */
+.pin-bd{display:none;position:fixed;inset:0;background:rgba(10,28,50,.7);z-index:9999;align-items:center;justify-content:center;backdrop-filter:blur(4px);padding:20px}
+.pin-bd.open{display:flex}
+.pin-modal{background:var(--white);border-radius:20px;width:100%;max-width:310px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.3);animation:pslide .2s ease}
+@keyframes pslide{from{opacity:0;transform:translateY(-14px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.pm-hdr{background:linear-gradient(135deg,#0a1f35 0%,#1d6a7a 100%);padding:18px;text-align:center}
+.pm-hdr-icon{font-size:1.7rem;margin-bottom:5px}
+.pm-hdr h3{font-family:'Playfair Display',serif;color:#fff;font-size:.95rem}
+.pm-hdr p{font-size:.68rem;color:rgba(255,255,255,.5);margin-top:3px;letter-spacing:.05em}
+.pm-body{padding:20px}
+.pin-dots{display:flex;justify-content:center;gap:10px;margin-bottom:18px}
+.pd{width:11px;height:11px;border-radius:50%;border:2px solid var(--g300);transition:.15s}
+.pd.on{background:var(--teal);border-color:var(--teal);transform:scale(1.15)}
+.pd.err{background:var(--red);border-color:var(--red);animation:shake .3s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.pin-kp{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.pk{padding:14px 10px;border-radius:11px;border:1.5px solid var(--g100);background:var(--g50);font-family:'Space Mono',monospace;font-size:1.05rem;font-weight:700;color:var(--g800);cursor:pointer;transition:.12s;text-align:center;user-select:none}
+.pk:hover{background:var(--teal-pale);border-color:var(--teal-l);color:var(--teal)}
+.pk:active{transform:scale(.92)}
+.pk.dk{color:var(--red)}.pk.dk:hover{background:var(--red-l);border-color:var(--red)}
+.pin-err{text-align:center;font-size:.73rem;color:var(--red);font-weight:600;margin-top:8px;min-height:18px}
+.pin-cancel{width:100%;margin-top:12px;padding:11px;background:none;border:1.5px solid var(--g200);border-radius:10px;font-family:'DM Sans',sans-serif;font-size:.8rem;font-weight:600;color:var(--g400);cursor:pointer;transition:.15s}
+.pin-cancel:hover{border-color:var(--g400);color:var(--g600)}
+
+/* EDIT MODAL */
+.edit-bd{display:none;position:fixed;inset:0;background:rgba(10,28,50,.7);z-index:9998;align-items:flex-end;justify-content:center;backdrop-filter:blur(4px)}
+.edit-bd.open{display:flex}
+.edit-modal{background:var(--white);border-radius:20px 20px 0 0;width:100%;max-width:540px;padding:24px 20px;animation:eup .22s ease;box-shadow:0 -8px 40px rgba(0,0,0,.18)}
+@keyframes eup{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.edit-modal h3{font-family:'Playfair Display',serif;color:var(--navy);font-size:1rem;margin-bottom:16px}
+.edit-actions{display:flex;gap:10px;margin-top:14px}
+.edit-save{flex:2;padding:12px;background:linear-gradient(120deg,var(--navy),var(--teal));color:#fff;border:none;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:.85rem;font-weight:700;cursor:pointer}
+.edit-cancel{flex:1;padding:12px;background:var(--g100);border:none;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:.85rem;font-weight:600;color:var(--g500);cursor:pointer}
+
+/* RECEIPT MODAL */
+.rcpt-bd{display:none;position:fixed;inset:0;background:rgba(10,28,50,.7);z-index:9997;align-items:center;justify-content:center;backdrop-filter:blur(4px);padding:16px}
+.rcpt-bd.open{display:flex}
+.rcpt-modal{background:#fff;border-radius:20px;width:100%;max-width:340px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.3);animation:pslide .2s ease}
+.rcpt-inner{padding:20px;font-family:'Space Mono',monospace;font-size:.78rem}
+.rcpt-head{text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:2px dashed #e2e8f0}
+.rcpt-title{font-family:'Playfair Display',serif;font-size:1.1rem;color:var(--navy);margin-bottom:2px}
+.rcpt-row{display:flex;justify-content:space-between;margin-bottom:6px;font-size:.75rem}
+.rcpt-row.total{font-weight:700;color:var(--navy);border-top:1px dashed #e2e8f0;padding-top:8px;margin-top:4px;font-size:.82rem}
+.rcpt-footer{text-align:center;margin-top:12px;font-size:.65rem;color:var(--g400);border-top:2px dashed #e2e8f0;padding-top:10px}
+.rcpt-actions{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--g100)}
+.rcpt-act{flex:1;padding:11px;border:none;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer}
+.rcpt-act.share{background:linear-gradient(120deg,var(--navy),var(--teal));color:#fff}
+.rcpt-act.cls{background:var(--g100);color:var(--g500)}
+
+/* OPENING/CLOSING */
+.oc-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.oc-card{background:var(--g50);border:1.5px solid var(--g200);border-radius:12px;padding:12px}
+.oc-label{font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--g400);margin-bottom:4px}
+.oc-val{font-family:'Space Mono',monospace;font-size:.95rem;font-weight:700;color:var(--g800)}
+
+.hidden{display:none!important}
+/* Online indicator */
+.online-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;flex-shrink:0}
+.online-dot.on{background:#2ecc71;box-shadow:0 0 6px #2ecc71}
+.online-dot.off{background:var(--red);box-shadow:0 0 6px var(--red)}
+/* Suggest dropdown */
+.suggest-item{padding:10px 14px;font-size:.85rem;cursor:pointer;transition:.12s;border-bottom:1px solid var(--g100);color:var(--g800)}
+.suggest-item:last-child{border-bottom:none}
+.suggest-item:hover{background:var(--teal-pale);color:var(--teal)}
+.suggest-name{font-weight:600}
+.suggest-meta{font-size:.68rem;color:var(--g400);margin-top:1px;font-family:'Space Mono',monospace}
+/* Calc table */
+.calc-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;margin-bottom:5px;background:var(--g50)}
+.calc-row:hover{background:var(--teal-pale)}
+.calc-pack{flex:1;font-size:.8rem;font-weight:600;color:var(--g800)}
+.calc-cost{font-family:'Space Mono',monospace;font-size:.72rem;color:var(--g500);text-align:right;min-width:60px}
+.calc-suggest{font-family:'Space Mono',monospace;font-size:.78rem;font-weight:700;color:var(--green);text-align:right;min-width:70px}
+.calc-margin{font-size:.68rem;padding:2px 7px;border-radius:10px;font-weight:700;text-align:center;min-width:42px}
+.divider{height:1px;background:var(--g200);margin:14px 0}
+
+
+/* ══ TICKET STYLES ══ */
+
+/* Ticket section layout */
+#section-ticket {
+  background: linear-gradient(135deg, #0f2942 0%, #1d6a7a 60%, #1a3a5c 100%);
+  min-height: 100vh;
+  padding: 24px 14px 80px;
+  position: relative;
+}
+#section-ticket::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#section-ticket .page-title {
+  text-align: center;
+  color: #fff;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.4rem;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.3);
+  position: relative; z-index: 1;
+}
+#section-ticket .page-sub {
+  text-align: center;
+  color: rgba(255,255,255,0.55);
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+  position: relative; z-index: 1;
+}
+
+/* Ticket Main Card - scoped to not conflict with POS .card */
+#section-ticket .ticket-card {
+  background: #ffffff;
+  border-radius: 20px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.25), 0 2px 8px rgba(29,106,122,0.15);
+  overflow: hidden;
+  position: relative; z-index: 1;
+}
+
+/* HEADER */
+#section-ticket .card-header {
+  background: linear-gradient(120deg, #f0f8ff 0%, #e0f2f7 60%, #f5fbff 100%);
+  border-bottom: 2px solid #c8e8f2;
+  padding: 14px 20px;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+}
+#section-ticket .logo-upload-area { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 170px; position: relative; z-index: 1; }
+#section-ticket .logo-box {
+  width: 48px; height: 48px; border-radius: 10px;
+  border: 2px dashed #7cc4d8;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(29,106,122,0.10);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; overflow: hidden; flex-shrink: 0;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+#section-ticket .logo-box:hover { border-color: #c9a84c; box-shadow: 0 3px 12px rgba(201,168,76,0.2); }
+#section-ticket .logo-box img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+#section-ticket .ticket-brand-name {
+  font-family: 'Playfair Display', serif; font-size: 1.1rem; color: #1a3a5c;
+  line-height: 1.15; font-weight: 700;
+}
+#section-ticket .ticket-brand-tagline {
+  font-size: 0.65rem; color: #1d6a7a; letter-spacing: 0.08em;
+  margin-top: 3px; opacity: 0.8;
+}
+#section-ticket .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; position: relative; z-index: 1; }
+#section-ticket .agent-hotline-wrap {
+  display: flex; align-items: center; gap: 5px;
+  background: #fff; border: 1.5px solid #c8e8f2;
+  border-radius: 8px; padding: 5px 10px;
+  box-shadow: 0 1px 4px rgba(29,106,122,0.08);
+  flex-shrink: 0;
+}
+#section-ticket .agent-phone-input {
+  background: transparent; border: none;
+  color: #1a3a5c; font-size: 0.78rem; font-weight: 500;
+  font-family: 'DM Sans', sans-serif;
+  width: 13ch; min-width: 120px;
+  outline: none; letter-spacing: 0.01em;
+}
+#section-ticket .agent-phone-input::placeholder { color: #94a3b8; }
+#section-ticket .eticket-badge {
+  background: linear-gradient(120deg, #1a3a5c 0%, #1d6a7a 100%);
+  color: #fff; font-weight: 700; font-size: 0.68rem; letter-spacing: 0.12em;
+  padding: 8px 14px; border-radius: 8px; white-space: nowrap;
+  display: flex; align-items: center; gap: 5px;
+  box-shadow: 0 2px 8px rgba(26,58,92,0.25);
+}
+
+/* CARD BODY */
+#section-ticket .ticket-body { padding: 20px 22px 0; }
+
+/* Ref rows */
+#section-ticket .ref-from-row {
+  display: flex; align-items: center; gap: 10px;
+  background: #fff8ec; border: 1.5px solid #f0d878; border-radius: 10px;
+  padding: 9px 16px; margin-bottom: 8px;
+}
+#section-ticket .ref-from-label {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase;
+  color: #b07d00; white-space: nowrap; flex-shrink: 0;
+}
+#section-ticket .ref-from-input {
+  flex: 1; border: none; background: transparent; font-size: 0.88rem;
+  font-weight: 600; color: #92600a; font-family: 'DM Sans', sans-serif; outline: none;
+}
+#section-ticket .ref-from-input::placeholder { color: #c9a84c; opacity: 0.7; font-weight: 400; }
+#section-ticket .ref-row {
+  display: flex; align-items: center; gap: 10px;
+  background: #e8f4f7; border-radius: 10px; padding: 10px 14px; margin-bottom: 18px; flex-wrap: wrap;
+}
+#section-ticket .ref-row .ref-label {
+  font-size: 0.73rem; font-weight: 600; color: #1d6a7a; letter-spacing: 0.10em; text-transform: uppercase; flex-shrink: 0;
+}
+#section-ticket .ref-row input {
+  flex: 1; min-width: 90px; border: none; background: transparent;
+  font-size: 0.9rem; font-weight: 600; color: #1d6a7a;
+  font-family: 'Space Mono', monospace; outline: none;
+}
+#section-ticket .ref-row input::placeholder { color: #2a8fa3; opacity: 0.6; }
+
+/* Section title */
+#section-ticket .section-title {
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #1d6a7a; margin-bottom: 13px; display: flex; align-items: center; gap: 6px;
+}
+#section-ticket .section-title span { font-size: 1rem; }
+
+/* Grid */
+#section-ticket .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-bottom: 18px; }
+@media(max-width:500px){ #section-ticket .grid-2 { grid-template-columns: 1fr; } }
+
+/* Fields */
+#section-ticket .field { display: flex; flex-direction: column; gap: 4px; }
+#section-ticket .field label {
+  font-size: 0.65rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #94a3b8;
+}
+#section-ticket .field input, #section-ticket .field textarea {
+  border: none; border-bottom: 1.5px solid #e2e8f0; padding: 7px 0 5px;
+  font-size: 0.88rem; font-family: 'DM Sans', sans-serif; color: #1e293b;
+  background: transparent; outline: none; transition: border-color 0.2s; width: 100%; resize: none;
+}
+#section-ticket .field input:focus, #section-ticket .field textarea:focus { border-color: #2a8fa3; }
+#section-ticket .field input::placeholder, #section-ticket .field textarea::placeholder { color: #94a3b8; font-size: 0.83rem; }
+
+/* Journey */
+#section-ticket .journey-grid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; margin-bottom: 13px; }
+#section-ticket .journey-arrow { color: #1d6a7a; font-size: 1.1rem; padding-bottom: 8px; text-align: center; }
+#section-ticket .ticket-divider { height: 1px; background: #f1f5f9; margin: 2px 0 18px; }
+
+/* Special request */
+#section-ticket .special-request textarea { height: 68px; line-height: 1.5; }
+
+/* Datetime */
+#section-ticket .datetime-wrap { position: relative; }
+#section-ticket .datetime-wrap input[type="datetime-local"],
+#section-ticket .datetime-wrap input[type="date"] {
+  border: none; border-bottom: 1.5px solid #e2e8f0; padding: 7px 26px 5px 0;
+  font-size: 0.85rem; font-family: 'DM Sans', sans-serif; color: #1e293b;
+  background: transparent; outline: none; width: 100%; cursor: pointer; transition: border-color 0.2s; -webkit-appearance: none;
+}
+#section-ticket .datetime-wrap input:focus { border-color: #2a8fa3; }
+#section-ticket .datetime-wrap input::-webkit-calendar-picker-indicator {
+  opacity: 0; position: absolute; right: 0; top: 0; width: 100%; height: 100%; cursor: pointer;
+}
+#section-ticket .datetime-icon {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+  font-size: 0.95rem; pointer-events: none; color: #1d6a7a; opacity: 0.7;
+}
+
+/* Amount row */
+#section-ticket .amount-row {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end;
+  background: #e8f4f7; border-radius: 12px; padding: 13px 15px; margin-bottom: 18px;
+}
+#section-ticket .amount-row .field label { color: #1d6a7a; }
+#section-ticket .amount-row .field input { font-weight: 700; font-size: 0.95rem; color: #1a3a5c; border-color: rgba(29,106,122,0.25); }
+#section-ticket .price-per-seat { font-size: 0.7rem; color: #1d6a7a; margin-top: 3px; opacity: 0.7; }
+
+/* Notice */
+#section-ticket .notice-box { border: 1.5px solid #f0c040; border-radius: 12px; background: #fffdf0; padding: 13px 15px; margin-bottom: 18px; }
+#section-ticket .notice-header { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; flex-wrap: wrap; }
+#section-ticket .notice-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #b07d00; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#section-ticket .notice-operator-tag { background: #fff3cc; border: 1px solid #f0c040; border-radius: 6px; padding: 3px 10px; font-size: 0.76rem; font-weight: 600; color: #92600a; min-width: 70px; }
+#section-ticket .notice-box textarea { width: 100%; border: 1px solid #f0d878; border-radius: 8px; background: #fff; padding: 8px 11px; font-size: 0.86rem; font-family: 'DM Sans', sans-serif; color: #1e293b; resize: vertical; min-height: 76px; outline: none; transition: border-color 0.2s; line-height: 1.6; }
+#section-ticket .notice-box textarea:focus { border-color: #c9a84c; }
+#section-ticket .notice-box textarea::placeholder { color: #bfaa6a; font-size: 0.81rem; }
+
+/* Footer band */
+#section-ticket .card-footer-band {
+  background: linear-gradient(120deg, #1a3a5c 0%, #1d6a7a 100%);
+  padding: 16px 22px; text-align: center; margin-top: 2px;
+}
+#section-ticket .footer-logo-row { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 4px; }
+#section-ticket .footer-logo-box { width: 32px; height: 32px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.10); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+#section-ticket .footer-logo-box img { width: 100%; height: 100%; object-fit: contain; }
+#section-ticket .footer-brand-name { font-family: 'Playfair Display', serif; font-size: 1rem; color: #fff; }
+#section-ticket .footer-sub { font-size: 0.65rem; letter-spacing: 0.18em; color: rgba(255,255,255,0.55); text-transform: uppercase; margin-bottom: 5px; }
+#section-ticket .footer-thanks { font-size: 0.78rem; color: rgba(255,255,255,0.7); margin-bottom: 10px; font-style: italic; }
+#section-ticket .footer-contacts { display: flex; justify-content: center; gap: 22px; font-size: 0.78rem; color: rgba(255,255,255,0.75); flex-wrap: wrap; }
+#section-ticket .footer-contacts a { color: rgba(255,255,255,0.75); text-decoration: none; display: flex; align-items: center; gap: 5px; }
+#section-ticket .footer-contacts a:hover { color: #c9a84c; }
+
+/* Download button */
+#section-ticket .dl-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; padding: 14px 20px;
+  background: linear-gradient(135deg, #0a1f35 0%, #1d6a7a 100%);
+  color: #fff; border: none; border-radius: 12px;
+  font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 700;
+  letter-spacing: 0.06em; cursor: pointer;
+  transition: opacity 0.2s, transform 0.15s;
+  box-shadow: 0 4px 18px rgba(29,106,122,0.4);
+}
+#section-ticket .dl-btn:hover { opacity: 0.88; transform: translateY(-1px); }
+#section-ticket .dl-btn:active { transform: translateY(0); opacity: 1; }
+#section-ticket .dl-btn svg { flex-shrink: 0; }
+
+/* History button */
+#section-ticket .hist-open-btn {
+  display: inline-flex; align-items: center; padding: 9px 18px;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 20px; color: #fff; font-family: 'DM Sans', sans-serif;
+  font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: background 0.2s;
+}
+#section-ticket .hist-open-btn:hover { background: rgba(255,255,255,0.22); }
+
+/* History overlay */
+#section-ticket .hist-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+  z-index: 2000; align-items: flex-start; justify-content: center; padding: 20px 12px;
+  overflow-y: auto;
+}
+#section-ticket .hist-overlay.open { display: flex; }
+#section-ticket .hist-panel {
+  background: #fff; border-radius: 18px; width: 100%; max-width: 760px;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.35); margin: auto;
+}
+#section-ticket .hist-panel-hdr {
+  padding: 16px 20px; border-bottom: 1px solid #e2e8f0;
+  display: flex; align-items: center; justify-content: space-between;
+}
+#section-ticket .hist-panel-hdr h3 { font-size: 0.95rem; font-weight: 700; color: #1a3a5c; }
+#section-ticket .hist-close-btn {
+  background: #f1f5f9; border: none; border-radius: 8px; padding: 6px 12px;
+  font-size: 0.82rem; color: #475569; cursor: pointer; font-weight: 600;
+}
+#section-ticket .hist-close-btn:hover { background: #e2e8f0; }
+#section-ticket .hist-count { font-size: 0.75rem; color: #94a3b8; margin-left: 8px; }
+#section-ticket .hist-body { padding: 14px 16px; max-height: 60vh; overflow-y: auto; }
+#section-ticket .hist-loading, #section-ticket .hist-empty { text-align: center; color: #94a3b8; font-size: 0.85rem; padding: 20px; }
+#section-ticket .hist-table-wrap { overflow-x: auto; }
+#section-ticket .hist-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+#section-ticket .hist-table th {
+  background: #e8f4f7; color: #1d6a7a; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.68rem;
+  padding: 10px 12px; text-align: left; white-space: nowrap;
+}
+#section-ticket .hist-table td { padding: 11px 12px; border-bottom: 1px solid #f1f5f9; color: #1e293b; vertical-align: top; }
+#section-ticket .hist-table tr:last-child td { border-bottom: none; }
+#section-ticket .hist-table tr:hover td { background: #f8fafc; }
+#section-ticket .hist-ref-tag {
+  display: inline-block; background: #e8f4f7; color: #1d6a7a;
+  font-family: 'Space Mono', monospace; font-size: 0.75rem; font-weight: 700;
+  padding: 3px 8px; border-radius: 6px;
+}
+#section-ticket .hist-amount { font-weight: 700; color: #1a3a5c; }
+#section-ticket .hist-del-btn {
+  background: none; border: 1.5px solid #fca5a5; color: #ef4444;
+  border-radius: 6px; padding: 4px 10px; font-size: 0.75rem; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-weight: 600; transition: background 0.15s; white-space: nowrap;
+}
+#section-ticket .hist-del-btn:hover { background: #ef4444; color: #fff; border-color: #ef4444; }
+
+/* PDF Template */
+#pdfTemplate {
+  position: fixed; left: -9999px; top: 0; width: 794px;
+  background: #fff; font-family: 'DM Sans', sans-serif; color: #1e293b; z-index: -1;
+}
+.pdf-header {
+  background: linear-gradient(120deg, #e8f4fb 0%, #d4edf7 60%, #eef8fd 100%);
+  border-bottom: 2px solid #b8dcea; padding: 20px 30px 16px;
+  display: flex; align-items: center; gap: 14px;
+}
+.pdf-logo-wrap { width: 58px; height: 58px; border-radius: 12px; background: #fff; border: 2px dashed #7cc4d8; box-shadow: 0 2px 8px rgba(29,106,122,0.12); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+.pdf-logo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+.pdf-logo-icon { font-size: 24px; color: #94a3b8; }
+.pdf-brand { flex: 1; }
+.pdf-brand-name { font-family: 'Playfair Display', serif; font-size: 21px; color: #1a3a5c; letter-spacing: 0.02em; line-height: 1; }
+.pdf-brand-tag { font-size: 10px; color: #1d6a7a; letter-spacing: 0.1em; margin-top: 4px; opacity: 0.75; }
+.pdf-badge { background: linear-gradient(120deg, #1a3a5c 0%, #1d6a7a 100%); color: #fff; font-weight: 700; font-size: 10px; letter-spacing: 0.14em; padding: 7px 14px; border-radius: 8px; }
+.pdf-ref-row { display: flex; justify-content: space-between; align-items: center; background: #e8f4f7; padding: 10px 30px; font-size: 12px; }
+.pdf-ref-label { font-weight: 700; color: #1d6a7a; letter-spacing: 0.1em; text-transform: uppercase; }
+.pdf-ref-val { font-family: 'Space Mono', monospace; font-weight: 700; color: #1d6a7a; }
+.pdf-hotline-val { color: #1d6a7a; font-weight: 600; }
+.pdf-body { padding: 16px 30px 0; }
+.pdf-section-title { font-size: 9px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #1d6a7a; margin-bottom: 10px; display: flex; align-items: center; gap: 5px; }
+.pdf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 30px; margin-bottom: 12px; }
+.pdf-field { margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+.pdf-field-label { font-size: 8px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #94a3b8; margin-bottom: 2px; }
+.pdf-field-val { font-size: 12px; color: #1e293b; font-weight: 500; min-height: 16px; }
+.pdf-journey-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.pdf-arrow { color: #1d6a7a; }
+.pdf-divider { height: 1px; background: #f1f5f9; margin: 2px 0 12px; }
+.pdf-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 30px; margin-bottom: 12px; }
+.pdf-special-val { font-size: 11px; color: #475569; min-height: 32px; line-height: 1.5; }
+.pdf-amount-row { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; background: #e8f4f7; border-radius: 10px; padding: 12px 18px; margin-bottom: 14px; }
+.pdf-amount-val { font-size: 15px; font-weight: 700; color: #1a3a5c; }
+.pdf-notice-box { border: 1.5px solid #f0c040; border-radius: 10px; background: #fffdf0; padding: 10px 14px; margin-bottom: 14px; }
+.pdf-notice-header { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.pdf-notice-label { font-size: 8px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #b07d00; }
+.pdf-notice-operator { background: #fff3cc; border: 1px solid #f0c040; border-radius: 5px; padding: 2px 7px; font-size: 9px; font-weight: 600; color: #92600a; }
+.pdf-notice-text { font-size: 10px; color: #475569; line-height: 1.6; white-space: pre-wrap; }
+.pdf-footer { background: linear-gradient(120deg, #1a3a5c 0%, #1d6a7a 100%); padding: 16px 30px; text-align: center; }
+.pdf-footer-logo-row { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 3px; }
+.pdf-footer-logo-wrap { width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pdf-footer-logo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+.pdf-footer-logo-icon { font-size: 14px; color: rgba(255,255,255,0.4); }
+.pdf-footer-name { font-family: 'Playfair Display', serif; font-size: 15px; color: #fff; }
+.pdf-footer-sub { font-size: 8px; letter-spacing: 0.2em; color: rgba(255,255,255,0.55); text-transform: uppercase; margin-bottom: 4px; }
+.pdf-footer-thanks { font-size: 10px; color: rgba(255,255,255,0.7); font-style: italic; margin-bottom: 10px; }
+.pdf-footer-contacts { display: flex; justify-content: center; gap: 26px; font-size: 10px; color: rgba(255,255,255,0.75); }
+.pdf-footer-contacts span { display: flex; align-items: center; gap: 4px; }
+
+
+/* History modal (belongs to ticket section) */
+.hist-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  z-index: 3000; align-items: flex-start; justify-content: center;
+  padding: 20px 12px; overflow-y: auto;
+}
+.hist-overlay.open { display: flex; }
+.hist-modal {
+  background: #fff; border-radius: 18px; width: 100%; max-width: 780px;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.35); margin: auto; overflow: hidden;
+}
+.hist-header {
+  background: linear-gradient(120deg, #1a3a5c 0%, #1d6a7a 100%);
+  padding: 16px 20px; display: flex; align-items: center; justify-content: space-between;
+}
+.hist-header-title {
+  color: #fff; font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 700;
+  display: flex; align-items: center; gap: 8px; letter-spacing: 0.04em;
+}
+.hist-close-btn {
+  background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3);
+  border-radius: 8px; padding: 6px 12px; font-size: 0.82rem; color: #fff;
+  cursor: pointer; font-weight: 700; transition: background 0.2s;
+}
+.hist-close-btn:hover { background: rgba(255,255,255,0.28); }
+.hist-body { padding: 14px 16px; max-height: 65vh; overflow-y: auto; }
+.hist-loading, .hist-empty { text-align: center; color: #94a3b8; font-size: 0.85rem; padding: 24px; }
+.hist-table-wrap { overflow-x: auto; }
+.hist-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.hist-table th {
+  background: #e8f4f7; color: #1d6a7a; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.65rem;
+  padding: 10px 12px; text-align: left; white-space: nowrap;
+}
+.hist-table td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: #1e293b; vertical-align: middle; }
+.hist-table tr:last-child td { border-bottom: none; }
+.hist-table tr:hover td { background: #f8fafc; }
+.hist-ref-tag {
+  display: inline-block; background: #e8f4f7; color: #1d6a7a;
+  font-family: 'Space Mono', monospace; font-size: 0.72rem; font-weight: 700;
+  padding: 3px 8px; border-radius: 6px;
+}
+.hist-amount { font-weight: 700; color: #1a3a5c; font-family: 'Space Mono', monospace; }
+.hist-footer {
+  padding: 12px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+  font-size: 0.75rem; color: #94a3b8; text-align: right;
+}
+.hist-del-btn {
+  background: none; border: 1.5px solid #fca5a5; color: #ef4444;
+  border-radius: 6px; padding: 4px 9px; font-size: 0.72rem; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-weight: 600; transition: background 0.15s; white-space: nowrap;
+}
+.hist-del-btn:hover { background: #ef4444; color: #fff; border-color: #ef4444; }
+.hist-del-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ══ AUTH SCREEN ══ */
+#authScreen {
+  display:flex; position:fixed; inset:0; z-index:99999;
+  background:linear-gradient(135deg,#0a1f35 0%,#1d6a7a 60%,#1a3a5c 100%);
+  align-items:center; justify-content:center; flex-direction:column;
+  font-family:'DM Sans',sans-serif;
+}
+#authScreen::before {
+  content:''; position:absolute; inset:0;
+  background-image:radial-gradient(circle,rgba(255,255,255,.04) 1px,transparent 1px);
+  background-size:24px 24px; pointer-events:none;
+}
+.auth-box {
+  background:rgba(255,255,255,.08); border:1.5px solid rgba(255,255,255,.18);
+  border-radius:24px; padding:36px 28px; width:100%; max-width:340px;
+  text-align:center; position:relative; z-index:1;
+  box-shadow:0 24px 64px rgba(0,0,0,.35); backdrop-filter:blur(12px);
+}
+.auth-logo {
+  width:64px; height:64px; border-radius:16px;
+  background:rgba(255,255,255,.12); border:1.5px solid rgba(255,255,255,.3);
+  display:flex; align-items:center; justify-content:center;
+  margin:0 auto 16px; font-size:2rem;
+}
+.auth-title {
+  font-family:'Playfair Display',serif; color:#fff;
+  font-size:1.4rem; margin-bottom:4px;
+}
+.auth-sub {
+  color:rgba(255,255,255,.5); font-size:.78rem;
+  letter-spacing:.1em; text-transform:uppercase; margin-bottom:28px;
+}
+.auth-google-btn {
+  display:flex; align-items:center; justify-content:center; gap:10px;
+  width:100%; padding:14px 20px;
+  background:#fff; border:none; border-radius:12px;
+  font-family:'DM Sans',sans-serif; font-size:.95rem; font-weight:700;
+  color:#1e293b; cursor:pointer; transition:.2s;
+  box-shadow:0 4px 16px rgba(0,0,0,.2);
+}
+.auth-google-btn:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,0,0,.3); }
+.auth-google-btn:active { transform:translateY(0); }
+.auth-google-btn svg { flex-shrink:0; }
+.auth-err {
+  margin-top:14px; color:#fca5a5; font-size:.78rem; font-weight:600;
+  min-height:20px;
+}
+.auth-loading {
+  display:none; color:rgba(255,255,255,.6); font-size:.82rem;
+  margin-top:12px;
+}
+/* Role badge in header */
+.role-badge {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:4px 10px; border-radius:20px; font-size:.65rem;
+  font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+}
+.role-badge.admin { background:rgba(201,168,76,.25); color:#f0d878; border:1px solid rgba(201,168,76,.4); }
+.role-badge.staff { background:rgba(42,143,163,.25); color:#7dd8ea; border:1px solid rgba(42,143,163,.4); }
+/* User avatar in header */
+.user-avatar {
+  width:30px; height:30px; border-radius:50%;
+  border:2px solid rgba(255,255,255,.3);
+  object-fit:cover; cursor:pointer;
+}
+.user-menu {
+  display:none; position:absolute; top:calc(100% + 8px); right:0;
+  background:#fff; border-radius:12px; min-width:200px;
+  box-shadow:0 12px 40px rgba(0,0,0,.2); z-index:10000;
+  overflow:hidden; border:1px solid #e2e8f0;
+}
+.user-menu.open { display:block; }
+.user-menu-header {
+  padding:14px 16px; background:#f8fafc; border-bottom:1px solid #e2e8f0;
+}
+.user-menu-name { font-weight:700; font-size:.88rem; color:#1e293b; }
+.user-menu-email { font-size:.72rem; color:#94a3b8; margin-top:2px; }
+.user-menu-role { margin-top:6px; }
+.user-menu-item {
+  display:flex; align-items:center; gap:9px;
+  padding:11px 16px; font-size:.83rem; font-weight:600;
+  color:#475569; cursor:pointer; transition:.15s; border:none;
+  background:none; width:100%; text-align:left;
+}
+.user-menu-item:hover { background:#f1f5f9; color:#1e293b; }
+.user-menu-item.logout { color:#ef4444; }
+.user-menu-item.logout:hover { background:#fef2f2; }
+/* Access denied overlay */
+.access-denied {
+  display:none; position:absolute; inset:0;
+  background:rgba(255,255,255,.97); z-index:200;
+  border-radius:var(--radius); align-items:center; justify-content:center;
+  flex-direction:column; gap:8px; text-align:center; padding:20px;
+}
+.access-denied.show { display:flex; }
+body.dark .access-denied { background:rgba(22,35,48,.97); }
+</style>
+</head>
+<body>
+
+<!-- ══ AUTH SCREEN ══ -->
+<div id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">👑</div>
+    <div class="auth-title">King System</div>
+    <div class="auth-sub">POS &amp; E-Ticket Platform</div>
+    <button class="auth-google-btn" onclick="signInWithGoogle()">
+      <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>
+      Google နဲ့ ဝင်ရောက်ပါ
+    </button>
+    <div class="auth-err" id="authErr"></div>
+    <div class="auth-loading" id="authLoading">⏳ စစ်ဆေးနေသည်...</div>
+  </div>
+</div>
+
+<!-- ══ POS SECTION ══ -->
+<div class="app-section active" id="section-pos" style="display:none">
+
+
+<div class="hdr">
+  <div class="hdr-inner">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 40 40" width="26" height="26" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="20,3 35,13 35,27 20,37 5,27 5,13" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="1.5"/>
+          <polygon points="20,8 30,15 30,25 20,32 10,25 10,15" fill="rgba(255,255,255,.15)" stroke="rgba(255,255,255,.6)" stroke-width="1"/>
+          <polygon points="20,13 25,18 25,22 20,27 15,22 15,18" fill="rgba(255,255,255,.35)" stroke="rgba(255,255,255,.8)" stroke-width=".8"/>
+          <line x1="20" y1="1" x2="20" y2="5" stroke="#f0d878" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="23" y1="2" x2="21.5" y2="5.5" stroke="#f0d878" stroke-width="1" stroke-linecap="round"/>
+          <line x1="17" y1="2" x2="18.5" y2="5.5" stroke="#f0d878" stroke-width="1" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-name">King Game-Shop<small><span class="online-dot on" id="onlineDot"></span>POS System</small></div>
+    </div>
+    <div class="hdr-actions">
+      <button class="hdr-btn dark-toggle" onclick="toggleDark()" id="darkBtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" width="15" height="15"><path d="M17 10.5A7 7 0 1 1 9.5 3a5 5 0 0 0 7.5 7.5z"/></svg></button>
+      <div style="position:relative" id="userAvatarWrap" style="display:none">
+        <img id="userAvatarImg" class="user-avatar" src="" alt="User" onclick="toggleUserMenu()" style="display:none">
+        <div id="userAvatarFallback" onclick="toggleUserMenu()" style="display:none;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.4);color:#fff;font-weight:700;font-size:.85rem;align-items:center;justify-content:center;cursor:pointer;user-select:none"></div>
+        <div id="userMenuDropdown" class="user-menu">
+          <div class="user-menu-header">
+            <div class="user-menu-name" id="menuUserName">—</div>
+            <div class="user-menu-email" id="menuUserEmail">—</div>
+            <div class="user-menu-role"><span id="menuRoleBadge" class="role-badge staff">Staff</span></div>
+          </div>
+          <button class="user-menu-item" id="adminMenuBtn" onclick="showPage('dashboard',document.querySelectorAll('.nav-tab')[1]);toggleUserMenu()" style="display:none">
+            ⚙️ Admin Controls သွားမည်
+          </button>
+          <button class="user-menu-item logout" onclick="signOutUser()">
+            🚪 ထွက်မည်
+          </button>
+        </div>
+      </div>
+      <button class="hdr-btn" id="logoutBtn" onclick="signOutUser()" style="display:none;background:rgba(239,68,68,.2);border-color:rgba(239,68,68,.4)">
+        🚪 Logout
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="nav-wrap">
+  <div class="nav-inner">
+    <button class="nav-tab active" onclick="showPage('pos',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><polygon points="10,2 18,7 18,13 10,18 2,13 2,7"/><polygon points="10,5 15,8 15,12 10,15 5,12 5,8"/></svg>POS</button>
+    <button class="nav-tab" onclick="showPage('dashboard',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><rect x="2" y="2" width="7" height="7" rx="1.5"/><rect x="11" y="2" width="7" height="7" rx="1.5"/><rect x="2" y="11" width="7" height="7" rx="1.5"/><rect x="11" y="11" width="7" height="7" rx="1.5"/></svg>Dash</button>
+    <button class="nav-tab" onclick="showPage('customers',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><circle cx="10" cy="7" r="3.5"/><path d="M3 18c0-3.866 3.134-7 7-7s7 3.134 7 7"/></svg>Customers</button>
+    <button class="nav-tab" onclick="showPage('expense',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><rect x="2" y="5" width="16" height="11" rx="2"/><path d="M2 8h16"/><circle cx="10" cy="13" r="1.5"/></svg>Expense</button>
+    <button class="nav-tab" onclick="showPage('agents',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="7" r="2.5"/><path d="M1 17c0-3 2.686-5 6-5s6 2 6 5"/><path d="M15 12c2 .5 4 2 4 5"/></svg>Agents</button>
+    <button class="nav-tab" onclick="showPage('settings',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><circle cx="10" cy="10" r="2.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.22 4.22l1.42 1.42M14.36 14.36l1.42 1.42M4.22 15.78l1.42-1.42M14.36 5.64l1.42-1.42"/></svg>Settings</button>
+    <button class="nav-tab" onclick="showPage('calendar',this)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;margin-right:5px"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14"/><path d="M7 2v3M13 2v3"/><circle cx="10" cy="13" r="1"/></svg>Cal</button>
+  </div>
+</div>
+
+<div class="main">
+
+<!-- ══ POS ══ -->
+<div class="page active" id="page-pos">
+  <div class="card" id="formArea">
+    <div id="lockOverlay" class="lock-ov">
+      <svg viewBox="0 0 20 20" fill="none" stroke="var(--red)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="44" height="44"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg>
+      <div style="font-weight:700;color:var(--red);font-size:.9rem">ဆိုင်စာရင်းပိတ်ထားပါသည်</div>
+    </div>
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M14 2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/><path d="M8 7h4M8 10h4M8 13h2"/></svg></div><span class="card-title">New Transaction</span></div>
+    <div class="card-body">
+      <!-- Opening Balance row -->
+      <div class="oc-row">
+        <div class="oc-card">
+          <div class="oc-label">Opening Balance</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <input type="number" id="openingBal" placeholder="0" style="font-family:'Space Mono',monospace;font-weight:700;font-size:.85rem;background:transparent;border:none;padding:0;margin:0;color:var(--g800)" onchange="saveOCBalance()">
+            <span style="font-size:.7rem;color:var(--g400)">K</span>
+          </div>
+        </div>
+        <div class="oc-card">
+          <div class="oc-label">Net Cash Flow</div>
+          <div class="oc-val" id="cashFlow">0 K</div>
+        </div>
+      </div>
+      <div class="fl">
+        <div><label class="lbl">SC Rate</label><input type="number" id="scRate" oninput="saveAndCalc()" placeholder="115"></div>
+        <div style="flex:1.5"><label class="lbl">Category</label>
+          <div class="pills">
+            <div class="pill am" id="pill-m" onclick="setType('MLBB')">MLBB</div>
+            <div class="pill" id="pill-t" onclick="setType('Transfer')">Money</div>
+          </div>
+        </div>
+      </div>
+      <input type="hidden" id="mainType" value="MLBB">
+      <div id="mlbbGroup">
+        <div class="fw"><label class="lbl">Pack</label>
+          <select id="diaPack" onchange="updateCost()">
+            <option value="0" data-sc="0">-- ရွေးပါ --</option>
+            <optgroup label="2X Diamonds">
+              <option value="50+50 Dia" data-sc="39">50+50 Dia</option>
+              <option value="150+150 Dia" data-sc="116.9">150+150 Dia</option>
+              <option value="250+250 Dia" data-sc="187.5">250+250 Dia</option>
+              <option value="500+500 Dia" data-sc="385">500+500 Dia</option>
+            </optgroup>
+            <optgroup label="Normal Diamonds">
+              <option value="86 Dia" data-sc="61.5">86 Dia</option>
+              <option value="172 Dia" data-sc="122">172 Dia</option>
+              <option value="257 Dia" data-sc="177.5">257 Dia</option>
+              <option value="343 Dia" data-sc="239">343 Dia</option>
+              <option value="429 Dia" data-sc="299.5">429 Dia</option>
+              <option value="514 Dia" data-sc="355">514 Dia</option>
+              <option value="600 Dia" data-sc="416.5">600 Dia</option>
+              <option value="706 Dia" data-sc="480">706 Dia</option>
+              <option value="878 Dia" data-sc="602">878 Dia</option>
+              <option value="1050 Dia" data-sc="724">1050 Dia</option>
+              <option value="2195 Dia" data-sc="1453">2195 Dia</option>
+              <option value="3688 Dia" data-sc="2424">3688 Dia</option>
+              <option value="5532 Dia" data-sc="3660">5532 Dia</option>
+              <option value="9288 Dia" data-sc="6079">9288 Dia</option>
+            </optgroup>
+            <optgroup label="Passes">
+              <option value="Weekly Pass" data-sc="76">Weekly Pass</option>
+              <option value="Twilight Pass" data-sc="402.5">Twilight Pass</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="fw"><label class="lbl">Agent</label><select id="agentSel"><option value="General">General</option></select></div>
+        <div class="fw"><label class="lbl">Customer Name</label>
+          <div style="position:relative">
+            <input type="text" id="playerId" placeholder="ကစားသမားအမည်" oninput="showPlayerSuggest(this.value)" autocomplete="off">
+            <div id="playerSuggest" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--white);border:1.5px solid var(--teal-l);border-radius:10px;z-index:200;box-shadow:0 8px 24px rgba(26,58,92,.15);max-height:180px;overflow-y:auto;margin-top:3px"></div>
+          </div>
+        </div>
+      </div>
+      <div id="transferGroup" class="hidden">
+        <div class="fw"><label class="lbl">Bank</label>
+          <select id="bankName">
+            <option>KPay</option><option>WavePay</option><option>KBZ Bank</option>
+            <option>CB Bank/Pay</option><option>AYA Bank/Pay</option><option>Yoma Bank</option>
+            <option>uabpay</option><option>OK$</option><option>Mytel Pay</option>
+          </select>
+        </div>
+        <div class="fw"><label class="lbl">Action</label>
+          <select id="transferAction"><option value="လွှဲ">လွှဲ (Out)</option><option value="ထုတ်">ထုတ် (In)</option></select>
+        </div>
+        <div class="fw">
+          <label class="lbl" for="customerPhone" style="display:flex;align-items:center;gap:5px;margin-bottom:6px">
+            <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M2 3.5a.5.5 0 0 1 .5-.5h2l.8 2-1 .7a6 6 0 0 0 2.5 2.5l.7-1 2 .8v2a.5.5 0 0 1-.5.5A9 9 0 0 1 2 3.5z"/></svg>
+            Customer Phone
+          </label>
+          <div style="position:relative">
+            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:.85rem;pointer-events:none;user-select:none;line-height:1">📱</span>
+            <input type="tel" id="customerPhone"
+              placeholder="09 · · · · · · · ·"
+              oninput="this.value=this.value.replace(/[^0-9+]/g,'')"
+              style="padding-left:36px;padding-right:12px;height:44px;font-family:'Space Mono',monospace;font-size:.9rem;font-weight:700;letter-spacing:.06em;color:var(--navy);background:var(--white);border:2px solid #c8e6ed;border-radius:12px;width:100%;outline:none;transition:border-color .2s,box-shadow .2s,background .2s"
+              onfocus="this.style.borderColor='var(--teal-l)';this.style.boxShadow='0 0 0 3px rgba(42,143,163,.15)';this.style.background='#f0fafc'"
+              onblur="this.style.borderColor='#c8e6ed';this.style.boxShadow='none';this.style.background='var(--white)'">
+          </div>
+        </div>
+      </div>
+      <div class="fl">
+        <div><label class="lbl">အရင်း</label><input type="number" id="cost" placeholder="0"></div>
+        <div><label class="lbl">ရောင်းဈေး</label><input type="number" id="sale" placeholder="0" oninput="calcProfit()"></div>
+      </div>
+      <div class="quick-amts">
+        <span style="font-size:.62rem;font-weight:700;color:var(--g400);align-self:center;letter-spacing:.06em">+</span>
+        <button class="qa-btn" onclick="addSale(500)">+500</button>
+        <button class="qa-btn" onclick="addSale(1000)">+1K</button>
+        <button class="qa-btn" onclick="addSale(2000)">+2K</button>
+        <button class="qa-btn" onclick="addSale(5000)">+5K</button>
+        <button class="qa-btn" onclick="addSale(10000)">+10K</button>
+      </div>
+      <div id="profitPreview" style="display:none;background:var(--green-l);border:1.5px solid var(--green);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:.8rem;color:var(--green);font-weight:700;font-family:'Space Mono',monospace"></div>
+      <button class="save-btn" onclick="saveData()">Save Transaction</button>
+    </div>
+  </div>
+  <span class="sec-lbl">ယနေ့မှတ်တမ်း</span>
+  <div id="salesList"></div>
+</div>
+
+<!-- ══ DASHBOARD ══ -->
+<div class="page" id="page-dashboard">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+    <label class="lbl" style="margin:0;white-space:nowrap">View Date</label>
+    <input type="date" id="viewDate" style="flex:1;padding:9px 12px;font-size:.82rem" onchange="loadDashboard()">
+  </div>
+  <div class="profit-hero">
+    <div class="ph-inner">
+      <div class="ph-label">Net Profit</div>
+      <span class="ph-num" id="d-profit">0 K</span>
+      <div class="ph-date" id="d-date">—</div>
+    </div>
+  </div>
+  <div class="stats-row">
+    <div class="stat-card"><small>Total Sale</small><b id="d-sale">0</b></div>
+    <div class="stat-card purple"><small>Diamond</small><b id="d-mlbbp">0</b></div>
+    <div class="stat-card green"><small>Money</small><b id="d-moneyp">0</b></div>
+  </div>
+  <div class="stats-row">
+    <div class="stat-card"><small>Opening</small><b id="d-opening">0</b></div>
+    <div class="stat-card green"><small>Expense</small><b id="d-expense" style="color:var(--red)">0</b></div>
+    <div class="stat-card green"><small>Net Cash</small><b id="d-cashflow">0</b></div>
+  </div>
+  <div class="chart-wrap">
+    <div class="chart-hdr">
+      <span class="chart-title">Profit Trend</span>
+      <div class="chart-tabs">
+        <div class="ct active" data-range="7" onclick="setChartRange(7,this)">7D</div>
+        <div class="ct" data-range="14" onclick="setChartRange(14,this)">14D</div>
+        <div class="ct" data-range="30" onclick="setChartRange(30,this)">30D</div>
+      </div>
+    </div>
+    <canvas id="profitChart" height="160"></canvas>
+  </div>
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M6 2h8l-1 6a3 3 0 0 1-6 0L6 2z"/><path d="M4 2H3a1 1 0 0 0-1 1v1a3 3 0 0 0 3 3"/><path d="M16 2h1a1 1 0 0 1 1 1v1a3 3 0 0 1-3 3"/><path d="M10 11v4M7 18h6"/></svg></div><span class="card-title">Top Packs</span></div>
+    <div class="card-body"><div class="rank-list" id="rankList"><p style="color:var(--g400);font-size:.82rem">No data</p></div></div>
+  </div>
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M3 8h14M3 8l7-5 7 5M5 8v7M10 8v7M15 8v7M2 15h16"/></svg></div><span class="card-title">Bank Flow</span></div>
+    <div class="card-body"><div class="bal-grid" id="balGrid"><p style="color:var(--g400);font-size:.82rem">No data</p></div></div>
+  </div>
+  <div id="adminActionsWrap" class="hidden">
+    <div class="card">
+      <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="10" cy="10" r="2.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.22 4.22l1.42 1.42M14.36 14.36l1.42 1.42M4.22 15.78l1.42-1.42M14.36 5.64l1.42-1.42"/></svg></div><span class="card-title">Admin Controls</span></div>
+      <div class="card-body">
+        <div class="adm-btns">
+          <button class="adm-btn close" onclick="confirmLockUnlock('lock')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" width="13" height="13" style="margin-right:5px;vertical-align:-1px"><circle cx="10" cy="10" r="7"/><path d="M7 10h6"/></svg>စာရင်းပိတ်</button>
+          <button class="adm-btn open" onclick="confirmLockUnlock('unlock')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" width="13" height="13" style="margin-right:5px;vertical-align:-1px"><circle cx="10" cy="10" r="7"/><path d="M10 7v6M7 10h6"/></svg>စာရင်းဖွင့်</button>
+          <button class="adm-btn full" onclick="copySummary()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="margin-right:5px;vertical-align:-1px"><rect x="7" y="4" width="9" height="12" rx="1.5"/><path d="M4 7v10a1 1 0 0 0 1 1h8"/></svg>Copy Summary</button>
+          <button class="adm-btn full" onclick="exportCSV()" style="background:var(--teal-pale);color:var(--teal)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="margin-right:5px;vertical-align:-1px"><path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15h12"/></svg>Export CSV</button>
+          <button class="adm-btn full" onclick="exportMonthlyPDF()" style="background:var(--mlbb-l);color:var(--mlbb)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="margin-right:5px;vertical-align:-1px"><path d="M12 2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6l-4-4z"/><path d="M12 2v4h4M8 10h4M8 13h2"/></svg>Monthly PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CUSTOMERS ══ -->
+<div class="page" id="page-customers">
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg></div><span class="card-title">Search Customer</span></div>
+    <div class="card-body">
+      <input type="text" id="cusSearch" placeholder="Customer name ထည့်ပါ..." oninput="searchCustomers()">
+    </div>
+  </div>
+  <span class="sec-lbl">All Customers</span>
+  <div id="cusList"><p style="color:var(--g400);font-size:.82rem;padding:8px 4px">Loading...</p></div>
+</div>
+
+<!-- ══ EXPENSE ══ -->
+<div class="page" id="page-expense">
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" width="16" height="16"><path d="M10 4v12M4 10h12"/></svg></div><span class="card-title">Add Expense</span></div>
+    <div class="card-body">
+      <div class="fl">
+        <div><label class="lbl">Category</label>
+          <select id="expCat">
+            <option value="sc">SC Purchase</option>
+            <option value="op">Operating</option>
+            <option value="ot">Other</option>
+          </select>
+        </div>
+        <div><label class="lbl">Amount (K)</label><input type="number" id="expAmt" placeholder="0"></div>
+      </div>
+      <div class="fw"><label class="lbl">Note</label><input type="text" id="expNote" placeholder="Description..."></div>
+      <button class="save-btn" onclick="saveExpense()" style="margin-top:0">Save Expense</button>
+    </div>
+  </div>
+  <span class="sec-lbl">Today's Expenses</span>
+  <div id="expList"><p style="color:var(--g400);font-size:.82rem;padding:8px 4px">No expenses</p></div>
+  <div class="card" style="margin-top:14px">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="10" cy="10" r="7"/><path d="M10 6v1.5M10 12.5V14M7.5 8.5a2.5 2.5 0 0 1 5 0c0 1.5-1 2-2.5 2.5s-2.5 1-2.5 2.5a2.5 2.5 0 0 0 5 0"/></svg></div><span class="card-title">Expense Summary</span></div>
+    <div class="card-body">
+      <div class="stats-row" style="margin-bottom:0">
+        <div class="stat-card"><small>SC Buy</small><b id="exp-sc" style="color:var(--mlbb)">0</b></div>
+        <div class="stat-card"><small>Operating</small><b id="exp-op" style="color:var(--orange)">0</b></div>
+        <div class="stat-card"><small>Total</small><b id="exp-total" style="color:var(--red)">0</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ AGENTS ══ -->
+<div class="page" id="page-agents">
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" width="16" height="16"><path d="M10 4v12M4 10h12"/></svg></div><span class="card-title">Add Agent</span></div>
+    <div class="card-body">
+      <div class="fl">
+        <div><label class="lbl">Agent Name</label><input type="text" id="newAgentName" placeholder="Name"></div>
+        <div><label class="lbl">Commission %</label><input type="number" id="newAgentComm" placeholder="5" min="0" max="100"></div>
+      </div>
+      <button class="save-btn" onclick="addAgent()" style="margin-top:0">Add Agent</button>
+    </div>
+  </div>
+  <span class="sec-lbl">Agent Performance (Today)</span>
+  <div class="agent-grid" id="agentGrid"><p style="color:var(--g400);font-size:.82rem;padding:8px 4px">No agents</p></div>
+</div>
+
+<!-- ══ SETTINGS ══ -->
+<div class="page" id="page-settings">
+
+  <!-- USER MANAGEMENT (Admin only) -->
+  <div class="card" id="userMgmtCard" style="display:none">
+    <div class="card-hd"><div class="card-hd-icon">👥</div><span class="card-title">User Management</span></div>
+    <div class="card-body">
+      <p style="font-size:.75rem;color:var(--g400);margin-bottom:12px">Google Login ဝင်ထားသောသူများ၏ Role ကို ဒီမှာ ပြောင်းနိုင်သည်</p>
+      <div id="userList"><p style="color:var(--g400);font-size:.82rem">Loading...</p></div>
+    </div>
+  </div>
+
+  <!-- PIN CHANGE -->
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg></div><span class="card-title">Change PIN</span></div>
+    <div class="card-body">
+      <div class="fl">
+        <div><label class="lbl">Current PIN</label><input type="password" id="curPin" placeholder="••••••" maxlength="6" style="letter-spacing:.3em;font-family:'Space Mono',monospace"></div>
+        <div><label class="lbl">New PIN</label><input type="password" id="newPin" placeholder="••••••" maxlength="6" style="letter-spacing:.3em;font-family:'Space Mono',monospace"></div>
+      </div>
+      <div class="fw"><label class="lbl">Confirm New PIN</label><input type="password" id="confirmPin" placeholder="••••••" maxlength="6" style="letter-spacing:.3em;font-family:'Space Mono',monospace"></div>
+      <button class="save-btn" onclick="changePin()" style="margin-top:0">Update PIN</button>
+      <div id="pinChangeMsg" style="margin-top:10px;font-size:.8rem;text-align:center;font-weight:600;min-height:18px"></div>
+    </div>
+  </div>
+
+  <!-- SC RATE HISTORY -->
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="2,14 7,8 11,11 18,4"/><path d="M2 17h16"/></svg></div><span class="card-title">SC Rate History</span></div>
+    <div class="card-body" id="rateHistList"><p style="color:var(--g400);font-size:.82rem">No history</p></div>
+  </div>
+
+  <!-- PACK PRICE CALCULATOR -->
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M7 7h2M11 7h2M7 10h2M11 10h2M7 13h2M11 13h2"/></svg></div><span class="card-title">Pack Cost Calculator</span></div>
+    <div class="card-body">
+      <div class="fw">
+        <label class="lbl">SC Rate</label>
+        <input type="number" id="calcRate" placeholder="115" oninput="recalcPacks()" style="font-family:'Space Mono',monospace;font-weight:700;color:var(--teal);background:var(--teal-pale);border-color:var(--teal-l)">
+      </div>
+      <div id="calcTable"></div>
+    </div>
+  </div>
+
+  <!-- PROFIT MARGIN BY PACK -->
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M2 18l4-8 4 4 4-6 4 10"/></svg></div><span class="card-title">Profit Margin by Pack</span></div>
+    <div class="card-body" id="marginList"><p style="color:var(--g400);font-size:.82rem">No data today</p></div>
+  </div>
+
+  <!-- TX SEARCH / FILTER -->
+  <div class="card">
+    <div class="card-hd"><div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg></div><span class="card-title">Transaction Search</span></div>
+    <div class="card-body">
+      <div class="fl">
+        <div><label class="lbl">From</label><input type="date" id="filterFrom"></div>
+        <div><label class="lbl">To</label><input type="date" id="filterTo"></div>
+      </div>
+      <div class="fl">
+        <div><label class="lbl">Type</label>
+          <select id="filterType">
+            <option value="">All</option>
+            <option value="MLBB">Diamond</option>
+            <option value="Transfer">Money</option>
+          </select>
+        </div>
+        <div><label class="lbl">Agent</label>
+          <select id="filterAgent"><option value="">All</option></select>
+        </div>
+      </div>
+      <button class="save-btn" onclick="runFilter()" style="margin-top:0">Search</button>
+    </div>
+  </div>
+  <div id="filterResults"></div>
+
+</div>
+
+<!-- ══ CALENDAR ══ -->
+<div class="page" id="page-calendar">
+  <div class="card">
+    <div class="card-hd">
+      <div class="card-hd-icon"><svg viewBox="0 0 20 20" fill="none" stroke="var(--teal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v3M13 2v3"/></svg></div>
+      <span class="card-title" id="calMonthLabel">—</span>
+      <div style="margin-left:auto;display:flex;gap:6px">
+        <button onclick="changeCalMonth(-1)" style="background:var(--g100);border:none;border-radius:8px;padding:5px 10px;cursor:pointer;color:var(--g600);font-weight:700">‹</button>
+        <button onclick="changeCalMonth(1)" style="background:var(--g100);border:none;border-radius:8px;padding:5px 10px;cursor:pointer;color:var(--g600);font-weight:700">›</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="cal-grid" id="calDayHdrs"></div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+  </div>
+  <div id="calDayDetail" class="hidden">
+    <span class="sec-lbl" id="calDetailLabel">—</span>
+    <div id="calDetailStats" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px"></div>
+    <div id="calDetailList"></div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<div class="toast" id="toast"></div>
+
+<!-- PIN MODAL -->
+<div class="pin-bd" id="pinBd">
+  <div class="pin-modal">
+    <div class="pm-hdr">
+      <div class="pm-hdr-icon"><svg viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="32" height="32"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/><circle cx="10" cy="13.5" r="1.2" fill="rgba(255,255,255,.85)" stroke="none"/></svg></div>
+      <h3 id="pinTitle">Owner PIN</h3>
+      <p id="pinSub">PIN နံပါတ် ထည့်သွင်းပါ</p>
+    </div>
+    <div class="pm-body">
+      <div class="pin-dots" id="pinDots">
+        <div class="pd" id="pd0"></div><div class="pd" id="pd1"></div><div class="pd" id="pd2"></div>
+        <div class="pd" id="pd3"></div><div class="pd" id="pd4"></div><div class="pd" id="pd5"></div>
+      </div>
+      <div class="pin-kp">
+        <div class="pk" onclick="pk('1')">1</div><div class="pk" onclick="pk('2')">2</div><div class="pk" onclick="pk('3')">3</div>
+        <div class="pk" onclick="pk('4')">4</div><div class="pk" onclick="pk('5')">5</div><div class="pk" onclick="pk('6')">6</div>
+        <div class="pk" onclick="pk('7')">7</div><div class="pk" onclick="pk('8')">8</div><div class="pk" onclick="pk('9')">9</div>
+        <div class="pk" style="visibility:hidden"></div><div class="pk" onclick="pk('0')">0</div><div class="pk dk" onclick="pdel()">⌫</div>
+      </div>
+      <div class="pin-err" id="pinErr"></div>
+      <button class="pin-cancel" onclick="closePin()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="edit-bd" id="editBd">
+  <div class="edit-modal">
+    <h3>Edit Transaction</h3>
+    <div class="fl">
+      <div><label class="lbl">အရင်း</label><input type="number" id="editCost" placeholder="0"></div>
+      <div><label class="lbl">ရောင်းဈေး</label><input type="number" id="editSale" placeholder="0"></div>
+    </div>
+    <div class="fw"><label class="lbl">Description</label><input type="text" id="editDesc" placeholder="Description"></div>
+    <div class="edit-actions">
+      <button class="edit-cancel" onclick="closeEdit()">Cancel</button>
+      <button class="edit-save" onclick="saveEdit()">Update</button>
+    </div>
+  </div>
+</div>
+
+<!-- RECEIPT MODAL -->
+<div class="rcpt-bd" id="rcptBd">
+  <div class="rcpt-modal" id="rcptModal">
+    <div class="rcpt-inner" id="rcptContent">
+      <div class="rcpt-head">
+        <div class="rcpt-title">King Game-Shop</div>
+        <div style="font-size:.65rem;color:#94a3b8;margin-top:2px">Receipt</div>
+      </div>
+      <div id="rcptRows"></div>
+    </div>
+    <div class="rcpt-actions">
+      <button class="rcpt-act cls" onclick="closeReceipt()">Close</button>
+      <button class="rcpt-act share" onclick="shareReceipt()">Share</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig={apiKey:"AIzaSyAnpm1rcRiJKz1cHfzEEwyrHpeLDMu-pIw",authDomain:"new-pos-system-cd358.firebaseapp.com",projectId:"new-pos-system-cd358",storageBucket:"new-pos-system-cd358.firebasestorage.app",messagingSenderId:"850496462463",appId:"1:850496462463:web:dce467c5ae49792b3d694a"};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore();
+const auth=firebase.auth();
+
+// ══ AUTH & ROLE SYSTEM ══
+let currentUser=null;
+let currentRole=null; // 'admin' | 'staff'
+
+// ဒီ email နဲ့ login ဝင်မှ Admin — တခြားဘယ် Gmail မဆို Staff
+const ADMIN_EMAILS=['petazon797@gmail.com'];
+
+function signInWithGoogle(){
+  document.getElementById('authErr').textContent='';
+  document.getElementById('authLoading').style.display='block';
+  // အရင် session ကို ဖြုတ်ပြီးမှ account picker ပြမည်
+  auth.signOut().then(()=>{
+    const provider=new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:'select_account'});
+    auth.signInWithPopup(provider).catch(err=>{
+      document.getElementById('authLoading').style.display='none';
+      document.getElementById('authErr').textContent='Login မအောင်မြင်ပါ: '+err.message;
+    });
+  });
+}
+
+function signOutUser(){
+  auth.signOut().then(()=>{
+    currentUser=null; currentRole=null;
+    document.getElementById('authScreen').style.display='flex';
+    document.getElementById('section-pos').style.display='none';
+    document.getElementById('section-ticket').style.display='none';
+    document.querySelector('.app-shell-nav').style.display='none';
+    const logoutBtn=document.getElementById('logoutBtn');
+    if(logoutBtn) logoutBtn.style.display='none';
+    const avatarWrap=document.getElementById('userAvatarWrap');
+    if(avatarWrap) avatarWrap.style.display='none';
+    toggleUserMenu(false);
+  });
+}
+
+function toggleUserMenu(force){
+  const menu=document.getElementById('userMenuDropdown');
+  if(force===false){menu.classList.remove('open');return;}
+  menu.classList.toggle('open');
+}
+// Close menu on outside click
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#userMenuDropdown')&&!e.target.closest('#userAvatarImg')){
+    const m=document.getElementById('userMenuDropdown');
+    if(m)m.classList.remove('open');
+  }
+});
+
+// Determine role — ADMIN_EMAILS list က အမြဲ priority အမြင့်ဆုံး
+async function getUserRole(user){
+  // Admin email list ကို အရင် check — ဒါ priority အမြင့်ဆုံး
+  if(ADMIN_EMAILS.includes(user.email)) return 'admin';
+  // Firestore မှာ role သိမ်းထားရင် ယူ
+  try{
+    const snap=await db.collection('users').doc(user.uid).get();
+    if(snap.exists && snap.data().role){
+      return snap.data().role;
+    }
+  }catch(e){}
+  // Default
+  return 'staff';
+}
+
+// Ensure user doc — role ကို အမြဲ latest နဲ့ update လုပ်
+async function ensureUserDoc(user, role){
+  const ref=db.collection('users').doc(user.uid);
+  await ref.set({
+    uid:user.uid, email:user.email, name:user.displayName||'',
+    photo:user.photoURL||'', role:role,
+    updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+  },{merge:true}); // merge:true — ရှိပြီးသား data ကို မဖျက်ဘဲ update
+}
+
+// Page load မှာ existing session ရှိနေလည်း အလိုလျောက် မဝင်စေရ — login screen အမြဲပြမည်
+auth.signOut();
+
+// Auth state listener
+auth.onAuthStateChanged(async user=>{
+  const loading=document.getElementById('authLoading');
+  if(user){
+    loading.style.display='none';
+    currentUser=user;
+    currentRole=await getUserRole(user);
+    await ensureUserDoc(user, currentRole);
+
+    // Update UI
+    const avatarImg=document.getElementById('userAvatarImg');
+    if(user.photoURL){
+      avatarImg.src=user.photoURL;
+      avatarImg.style.display='block';
+    } else {
+      // No photo — show initials button instead
+      avatarImg.style.display='none';
+      const fallback=document.getElementById('userAvatarFallback');
+      if(fallback){
+        fallback.textContent=(user.displayName||user.email||'U').charAt(0).toUpperCase();
+        fallback.style.display='flex';
+      }
+    }
+    // Always show the avatar area (photo or fallback)
+    const avatarWrap=document.getElementById('userAvatarWrap');
+    if(avatarWrap) avatarWrap.style.display='block';
+    // Always show logout button as backup
+    const logoutBtn=document.getElementById('logoutBtn');
+    if(logoutBtn) logoutBtn.style.display='block';
+    document.getElementById('menuUserName').textContent=user.displayName||'User';
+    document.getElementById('menuUserEmail').textContent=user.email;
+    const badge=document.getElementById('menuRoleBadge');
+    badge.textContent=currentRole==='admin'?'👑 Admin':'👤 Staff';
+    badge.className='role-badge '+(currentRole==='admin'?'admin':'staff');
+    if(currentRole==='admin'){
+      document.getElementById('adminMenuBtn').style.display='flex';
+    }
+
+    // Apply role restrictions
+    applyRoleRestrictions();
+
+    // Show app, hide auth
+    document.getElementById('authScreen').style.display='none';
+    document.querySelector('.app-shell-nav').style.display='flex';
+    // Show POS section by default (use switchShell so display is set correctly)
+    document.querySelectorAll('.app-section').forEach(s=>s.style.display='none');
+    document.getElementById('section-pos').style.display='';
+    document.getElementById('section-pos').classList.add('active');
+
+    // Init app data
+    initApp();
+  } else {
+    loading.style.display='none';
+    // Show auth screen, hide app
+    document.getElementById('authScreen').style.display='flex';
+    document.getElementById('section-pos').style.display='none';
+    document.getElementById('section-ticket').style.display='none';
+    document.querySelector('.app-shell-nav').style.display='none';
+  }
+});
+
+// ── GLOBAL APP VARIABLES ──
+let OWNER_PIN=localStorage.getItem('kgs_pin')||'515705';
+const todayStr=new Date().toLocaleDateString('en-CA');
+let agents=JSON.parse(localStorage.getItem('kgs_agents')||'[{"name":"General","comm":0}]');
+let chartInst=null;
+let calYear=new Date().getFullYear();
+let calMonth=new Date().getMonth();
+let editDocId=null;
+let lastSavedTx=null;
+
+// Role-based restrictions
+function applyRoleRestrictions(){
+  if(currentRole==='admin'){
+    // Admin — ချက်ချင်း Admin Controls မြင်ရမည်၊ PIN မလို
+    const adminWrap=document.getElementById('adminActionsWrap');
+    if(adminWrap) adminWrap.classList.remove('hidden');
+  } else {
+    // Staff — delete buttons၊ admin controls၊ settings ပိတ်
+    document.querySelectorAll('.tx-act-btn.del').forEach(b=>b.style.display='none');
+    const adminWrap=document.getElementById('adminActionsWrap');
+    if(adminWrap) adminWrap.classList.add('hidden');
+    const settingsBtn=document.querySelector('[onclick*="settings"]');
+    if(settingsBtn) settingsBtn.style.opacity='0.4';
+  }
+}
+
+function initApp(){
+// Enable offline persistence
+db.enablePersistence({synchronizeTabs:true}).catch(e=>{
+  if(e.code==='failed-precondition') console.warn('Offline: multiple tabs open');
+  else if(e.code==='unimplemented') console.warn('Offline not supported');
+});
+// Online/offline status indicator
+window.addEventListener('online', ()=>showToast('Online - syncing...'));
+window.addEventListener('offline', ()=>showToast('Offline mode - data saved locally'));
+OWNER_PIN=localStorage.getItem('kgs_pin')||'515705';
+agents=JSON.parse(localStorage.getItem('kgs_agents')||'[{"name":"General","comm":0}]');
+
+document.getElementById('viewDate').value=todayStr;
+initSCRate();
+syncLock();
+loadSales();
+// Keyboard shortcut: Enter to save transaction
+document.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&document.getElementById('page-pos').classList.contains('active')){
+    const activeEl=document.activeElement;
+    const inForm=['scRate','cost','sale','playerId','diaPack','bankName'].includes(activeEl?.id);
+    if(inForm||activeEl===document.body){saveData();}
+  }
+  // ESC closes modals
+  if(e.key==='Escape'){
+    closePin();closeEdit();closeReceipt();
+    document.getElementById('rcptBd').classList.remove('open');
+  }
+});
+loadAgentSelect();
+loadOCBalance();
+renderCalendar();
+loadExpenses();
+} // end initApp()
+
+// ── DARK MODE ──
+function toggleDark(){
+  document.body.classList.toggle('dark');
+  const d=document.body.classList.contains('dark');
+  document.getElementById('darkBtn').innerHTML=d?'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" width="15" height="15"><circle cx="10" cy="10" r="4"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.22 4.22l1.42 1.42M14.36 14.36l1.42 1.42M4.22 15.78l1.42-1.42M14.36 5.64l1.42-1.42"/></svg>':'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" width="15" height="15"><path d="M17 10.5A7 7 0 1 1 9.5 3a5 5 0 0 0 7.5 7.5z"/></svg>';
+  localStorage.setItem('kgs_dark',d?'1':'0');
+  if(chartInst)updateChart(parseInt(document.querySelector('.ct.active').dataset.range||7));
+}
+if(localStorage.getItem('kgs_dark')==='1'){document.body.classList.add('dark');document.getElementById('darkBtn').innerHTML='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" width="15" height="15"><circle cx="10" cy="10" r="4"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.22 4.22l1.42 1.42M14.36 14.36l1.42 1.42M4.22 15.78l1.42-1.42M14.36 5.64l1.42-1.42"/></svg>';}
+
+// ── NAV ──
+function showPage(id,btn){
+  // Settings page - admin only
+  if(id==='settings'&&currentRole==='staff'){
+    showToast('Admin ခွင့်ပြုချက် မရှိပါ');return;
+  }
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  btn.classList.add('active');
+  if(id==='dashboard')loadDashboard();
+  if(id==='agents')renderAgents();
+  if(id==='calendar')renderCalendar();
+  if(id==='customers')loadCustomers();
+  if(id==='expense'){loadExpenses();loadExpenseSummary();}
+  if(id==='settings')showSettingsPage();
+}
+
+// ── SC RATE ──
+function initSCRate(){document.getElementById('scRate').value=localStorage.getItem('lastSCRate')||'115';}
+function saveAndCalc(){
+  const rate=document.getElementById('scRate').value;
+  localStorage.setItem('lastSCRate',rate);
+  // track SC rate history
+  const hist=JSON.parse(localStorage.getItem('kgs_rate_hist')||'[]');
+  const last=hist[hist.length-1];
+  const now=new Date().toISOString();
+  if(!last||last.rate!==rate){hist.push({rate,time:now});if(hist.length>100)hist.shift();localStorage.setItem('kgs_rate_hist',JSON.stringify(hist));}
+  updateCost();
+}
+
+// ── OPENING/CLOSING ──
+async function loadOCBalance(){
+  // 1. Check Firestore first
+  const fsDoc=await db.collection('balances').doc(todayStr).get();
+  if(fsDoc.exists && fsDoc.data().opening!==undefined){
+    const val=fsDoc.data().opening;
+    document.getElementById('openingBal').value=val;
+    localStorage.setItem('kgs_opening_'+todayStr, val);
+    updateCashFlow();
+    return;
+  }
+  // 2. Check localStorage
+  const existing=localStorage.getItem('kgs_opening_'+todayStr);
+  if(existing!==null && existing!==''){
+    document.getElementById('openingBal').value=existing;
+    updateCashFlow();
+    return;
+  }
+  // 3. Auto carry forward from yesterday's Firestore cashflow
+  const yd=new Date();yd.setDate(yd.getDate()-1);
+  const ydStr=yd.toLocaleDateString('en-CA');
+  // Get yesterday's opening from Firestore
+  const ydDoc=await db.collection('balances').doc(ydStr).get();
+  const ydOpening=ydDoc.exists?(ydDoc.data().opening||0):0;
+  // Get yesterday's expense from Firestore
+  const ydExpSnap=await db.collection('expenses').where('dateKey','==',ydStr).get();
+  let ydExp=0;ydExpSnap.forEach(d=>ydExp+=(d.data().amount||0));
+  // Get yesterday's profit from Firestore
+  const ydSalesSnap=await db.collection('sales').where('dateKey','==',ydStr).get();
+  let ydProfit=0;ydSalesSnap.forEach(d=>ydProfit+=(d.data().profit||0));
+  const carriedForward=ydOpening+ydProfit-ydExp;
+  if(carriedForward>0){
+    document.getElementById('openingBal').value=carriedForward;
+    // Save to Firestore and localStorage
+    await db.collection('balances').doc(todayStr).set({opening:carriedForward, carriedFrom:ydStr, updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+    localStorage.setItem('kgs_opening_'+todayStr, carriedForward);
+    showToast('Carried forward: '+carriedForward.toLocaleString()+' K');
+  } else {
+    document.getElementById('openingBal').value='';
+  }
+  updateCashFlow();
+}
+async function saveOCBalance(){
+  const val=parseFloat(document.getElementById('openingBal').value)||0;
+  // Save to both Firestore and localStorage
+  localStorage.setItem('kgs_opening_'+todayStr, val);
+  await db.collection('balances').doc(todayStr).set({opening:val, updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+  updateCashFlow();
+}
+async function updateCashFlow(profit){
+  const opening=parseFloat(document.getElementById('openingBal')?.value)||parseFloat(localStorage.getItem('kgs_opening_'+todayStr))||0;
+  const exp=parseFloat(localStorage.getItem('kgs_exp_total_'+todayStr))||0;
+  // if profit not passed, fetch live from DB
+  let p=profit;
+  if(p===undefined||p===null){
+    const snap=await db.collection('sales').where('dateKey','==',todayStr).get();
+    p=0;snap.forEach(d=>p+=(d.data().profit||0));
+  }
+  const net=opening+p-exp;
+  document.getElementById('cashFlow').textContent=net.toLocaleString()+' K';
+}
+
+// ── LOCK ──
+function syncLock(){
+  db.collection('settings').doc('appState').onSnapshot(doc=>{
+    if(doc.exists)document.getElementById('lockOverlay').style.display=doc.data().isLocked?'flex':'none';
+  });
+}
+async function updateCloudLock(s){await db.collection('settings').doc('appState').set({isLocked:s});}
+
+// ── TYPE ──
+function setType(t){
+  document.getElementById('mainType').value=t;
+  const m=t==='MLBB';
+  document.getElementById('pill-m').className='pill'+(m?' am':'');
+  document.getElementById('pill-t').className='pill'+(!m?' at':'');
+  document.getElementById('mlbbGroup').classList.toggle('hidden',!m);
+  document.getElementById('transferGroup').classList.toggle('hidden',m);
+  updateCost();
+}
+function updateCost(){
+  if(document.getElementById('mainType').value==='MLBB'){
+    const sc=parseFloat(document.getElementById('diaPack').selectedOptions[0].getAttribute('data-sc'))||0;
+    const r=parseFloat(document.getElementById('scRate').value)||0;
+    document.getElementById('cost').value=sc?Math.round(sc*r):'';
+  }
+  calcProfit();
+}
+function calcProfit(){
+  const s=parseFloat(document.getElementById('sale').value)||0;
+  const c=parseFloat(document.getElementById('cost').value)||0;
+  const p=s-c;
+  const el=document.getElementById('profitPreview');
+  if(s>0){el.style.display='block';el.textContent=`Profit: ${p.toLocaleString()} K  (${c>0?Math.round(p/c*100):0}%)`;}
+  else el.style.display='none';
+}
+function addSale(n){
+  const el=document.getElementById('sale');
+  el.value=(parseFloat(el.value)||0)+n;
+  calcProfit();
+}
+
+// ── AGENTS ──
+function loadAgentSelect(){
+  const sel=document.getElementById('agentSel');
+  sel.innerHTML='';
+  agents.forEach(a=>{const o=document.createElement('option');o.value=a.name;o.textContent=a.name;sel.appendChild(o);});
+}
+function addAgent(){
+  const name=document.getElementById('newAgentName').value.trim();
+  const comm=parseFloat(document.getElementById('newAgentComm').value)||0;
+  if(!name)return;
+  if(!agents.find(a=>a.name===name)){agents.push({name,comm});localStorage.setItem('kgs_agents',JSON.stringify(agents));}
+  document.getElementById('newAgentName').value='';
+  document.getElementById('newAgentComm').value='';
+  loadAgentSelect();renderAgents();
+  showToast('Agent added');
+}
+function renderAgents(){
+  db.collection('sales').where('dateKey','==',todayStr).get().then(snap=>{
+    const agMap={};
+    agents.forEach(a=>{agMap[a.name]={sales:0,profit:0,count:0,comm:a.comm};});
+    snap.forEach(d=>{
+      const x=d.data();const ag=x.agentName||'General';
+      if(!agMap[ag])agMap[ag]={sales:0,profit:0,count:0,comm:0};
+      agMap[ag].sales+=(x.salePrice||0);agMap[ag].profit+=(x.profit||0);agMap[ag].count++;
+    });
+    let html='';
+    Object.entries(agMap).forEach(([name,d])=>{
+      const commAmt=Math.round(d.profit*(d.comm/100));
+      html+=`<div class="agent-card"><div class="agent-name">${name}<span style="font-size:.65rem;color:var(--g400)">${d.comm}%</span></div>
+      <div class="agent-stat"><span>Sales</span><b>${d.count}</b></div>
+      <div class="agent-stat"><span>Revenue</span><b>${d.sales.toLocaleString()}</b></div>
+      <div class="agent-stat"><span>Profit</span><b>${d.profit.toLocaleString()}</b></div>
+      ${d.comm>0?`<div class="agent-comm">Commission: ${commAmt.toLocaleString()} K</div>`:''}</div>`;
+    });
+    document.getElementById('agentGrid').innerHTML=html||'<p style="color:var(--g400);font-size:.82rem;padding:8px 4px">No data</p>';
+  });
+}
+
+// ── SAVE ──
+async function saveData(){
+  const sale=parseFloat(document.getElementById('sale').value)||0;
+  const cost=parseFloat(document.getElementById('cost').value)||0;
+  if(!sale)return showToast('ဈေးနှုန်းထည့်ပါ');
+  const type=document.getElementById('mainType').value;
+  const uName=type==='Transfer'
+    ?(document.getElementById('customerPhone').value||'No Name')
+    :(document.getElementById('playerId').value||'No Name');
+  const agentName=document.getElementById('agentSel').value||'General';
+  const desc=type==='MLBB'?document.getElementById('diaPack').value:document.getElementById('bankName').value+' '+document.getElementById('transferAction').value;
+  const txData={description:desc,userName:uName,agentName,cost,salePrice:sale,profit:sale-cost,type,dateKey:todayStr,timestamp:firebase.firestore.FieldValue.serverTimestamp()};
+  await db.collection('sales').add(txData);
+  lastSavedTx={...txData,time:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})};
+  // Clear all input fields
+  document.getElementById('sale').value='';
+  document.getElementById('cost').value='';
+  document.getElementById('playerId').value='';
+  document.getElementById('customerPhone').value='';
+  document.getElementById('profitPreview').style.display='none';
+
+  // Force immediate list refresh (in case onSnapshot is delayed)
+  renderSalesFromFirestore();
+
+  showToast('✅ သိမ်းပြီးပါပြီ');
+  showReceipt(lastSavedTx);
+}
+
+// ── IMMEDIATE SALES RENDER (backup for onSnapshot lag) ──
+async function renderSalesFromFirestore(){
+  try{
+    const snap=await db.collection('sales').where('dateKey','==',todayStr).get();
+    const docs=[];
+    snap.forEach(d=>docs.push({id:d.id,...d.data()}));
+    docs.sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0));
+    let html='';let totalProfit=0;
+    docs.forEach(d=>{
+      totalProfit+=(d.profit||0);
+      const t=d.timestamp?d.timestamp.toDate().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}):'';
+      const m=d.type==='MLBB';
+      html+=`<div class="tx-item">
+        <div class="tx-ico ${m?'m':'t'}">${m?'◆':'↔'}</div>
+        <div class="tx-info">
+          <div class="tx-desc">${d.description} · ${d.userName}</div>
+          <div class="tx-meta">${t}${d.agentName&&d.agentName!=='General'?' · '+d.agentName:''}</div>
+        </div>
+        <div class="tx-amts">
+          <div class="tx-sale">${(d.salePrice||0).toLocaleString()} K</div>
+          <div class="tx-profit">+${(d.profit||0).toLocaleString()} K</div>
+        </div>
+        <div class="tx-actions">
+          <button class="tx-act-btn" onclick="openEdit('${d.id}','${(d.description||'').replace(/'/g,"\\'")}',${d.cost||0},${d.salePrice||0})" title="Edit"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M14 3l3 3-9 9H5v-3L14 3z"/></svg></button>
+          <button class="tx-act-btn del" onclick="askPin('delete','${d.id}')" title="Delete"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M4 6h12M8 6V4h4v2M15 6l-.8 10a2 2 0 0 1-2 1.8H7.8a2 2 0 0 1-2-1.8L5 6"/></svg></button>
+        </div>
+      </div>`;
+    });
+    document.getElementById('salesList').innerHTML=html||'<p style="text-align:center;color:var(--g400);padding:20px;font-size:.85rem">မှတ်တမ်းမရှိသေးပါ</p>';
+    updateCashFlow(totalProfit);
+    // Apply role restrictions to new delete buttons
+    if(currentRole==='staff'){
+      document.querySelectorAll('.tx-act-btn.del').forEach(b=>b.style.display='none');
+    }
+  }catch(e){console.error('renderSalesFromFirestore error:',e);}
+}
+
+// ── LOAD SALES (realtime listener) ──
+function loadSales(){
+  db.collection('sales').where('dateKey','==',todayStr).onSnapshot(snap=>{
+    const docs=[];
+    snap.forEach(d=>docs.push({id:d.id,...d.data()}));
+    docs.sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0));
+    let html='';let totalProfit=0;
+    docs.forEach(d=>{
+      totalProfit+=(d.profit||0);
+      const t=d.timestamp?d.timestamp.toDate().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}):'';
+      const m=d.type==='MLBB';
+      html+=`<div class="tx-item">
+        <div class="tx-ico ${m?'m':'t'}">${m?'◆':'↔'}</div>
+        <div class="tx-info">
+          <div class="tx-desc">${d.description} · ${d.userName}</div>
+          <div class="tx-meta">${t}${d.agentName&&d.agentName!=='General'?' · '+d.agentName:''}</div>
+        </div>
+        <div class="tx-amts">
+          <div class="tx-sale">${(d.salePrice||0).toLocaleString()} K</div>
+          <div class="tx-profit">+${(d.profit||0).toLocaleString()} K</div>
+        </div>
+        <div class="tx-actions">
+          <button class="tx-act-btn" onclick="openEdit('${d.id}','${(d.description||'').replace(/'/g,"\\'")}',${d.cost||0},${d.salePrice||0})" title="Edit"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M14 3l3 3-9 9H5v-3L14 3z"/></svg></button>
+          <button class="tx-act-btn del" onclick="askPin('delete','${d.id}')" title="Delete"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M4 6h12M8 6V4h4v2M15 6l-.8 10a2 2 0 0 1-2 1.8H7.8a2 2 0 0 1-2-1.8L5 6"/></svg></button>
+        </div>
+      </div>`;
+    });
+    document.getElementById('salesList').innerHTML=html||'<p style="text-align:center;color:var(--g400);padding:20px;font-size:.85rem">မှတ်တမ်းမရှိသေးပါ</p>';
+    updateCashFlow(totalProfit);
+    if(currentRole==='staff'){
+      document.querySelectorAll('.tx-act-btn.del').forEach(b=>b.style.display='none');
+    }
+  });
+  // Also do an immediate fetch so list shows even before onSnapshot fires
+  renderSalesFromFirestore();
+}
+
+// ── RECEIPT ──
+function showReceipt(tx){
+  const now=new Date();
+  document.getElementById('rcptRows').innerHTML=`
+    <div class="rcpt-row"><span>Date</span><span>${now.toLocaleDateString()}</span></div>
+    <div class="rcpt-row"><span>Time</span><span>${tx.time||now.toLocaleTimeString()}</span></div>
+    <div class="rcpt-row"><span>Item</span><span>${tx.description||'—'}</span></div>
+    <div class="rcpt-row"><span>Customer</span><span>${tx.userName||'—'}</span></div>
+    <div class="rcpt-row"><span>Agent</span><span>${tx.agentName||'General'}</span></div>
+    <div class="rcpt-row total"><span>Total</span><span>${(tx.salePrice||0).toLocaleString()} K</span></div>
+    <div class="rcpt-footer">King Game-Shop · Thank you</div>`;
+  document.getElementById('rcptBd').classList.add('open');
+}
+function closeReceipt(){document.getElementById('rcptBd').classList.remove('open');}
+async function shareReceipt(){
+  const el=document.getElementById('rcptContent');
+  try{
+    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
+    canvas.toBlob(async blob=>{
+      if(navigator.share&&navigator.canShare({files:[new File([blob],'receipt.png',{type:'image/png'})]})){
+        await navigator.share({files:[new File([blob],'receipt.png',{type:'image/png'})],title:'Receipt - King Game-Shop'});
+      } else {
+        const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='receipt.png';a.click();
+      }
+    },'image/png');
+  }catch(e){showToast('Share failed');}
+}
+
+// ── CUSTOMERS ──
+async function loadCustomers(){
+  const snap=await db.collection('sales').where('type','==','MLBB').get();
+  const cusMap={};
+  snap.forEach(d=>{
+    const x=d.data();
+    if(!x.userName||x.userName==='No Name')return;
+    if(!cusMap[x.userName])cusMap[x.userName]={name:x.userName,count:0,total:0,lastDate:'',packs:{}};
+    cusMap[x.userName].count++;
+    cusMap[x.userName].total+=(x.salePrice||0);
+    if(x.dateKey>cusMap[x.userName].lastDate)cusMap[x.userName].lastDate=x.dateKey;
+    if(x.description)cusMap[x.userName].packs[x.description]=(cusMap[x.userName].packs[x.description]||0)+1;
+  });
+  const sorted=Object.values(cusMap).sort((a,b)=>b.total-a.total);
+  renderCustomers(sorted);
+}
+function renderCustomers(list){
+  if(!list.length){document.getElementById('cusList').innerHTML='<p style="color:var(--g400);font-size:.82rem;padding:8px 4px">No customers</p>';return;}
+  document.getElementById('cusList').innerHTML=list.map(c=>{
+    const topPack=Object.entries(c.packs).sort((a,b)=>b[1]-a[1])[0];
+    return `<div class="cus-item" id="cus-${c.name.replace(/\s/g,'-')}">
+      <div class="cus-avatar">${c.name.charAt(0).toUpperCase()}</div>
+      <div class="cus-info">
+        <div class="cus-name">${c.name}</div>
+        <div class="cus-meta">${c.count} orders · Last: ${c.lastDate}${topPack?` · Fav: ${topPack[0]}`:''}</div>
+      </div>
+      <div class="cus-total">${c.total.toLocaleString()} K</div>
+      <button class="tx-act-btn del" onclick="askPin('deleteCus','${c.name.replace(/'/g,"\\'")}')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M4 6h12M8 6V4h4v2M15 6l-.8 10a2 2 0 0 1-2 1.8H7.8a2 2 0 0 1-2-1.8L5 6"/></svg></button>
+    </div>`;
+  }).join('');
+}
+function searchCustomers(){
+  const q=document.getElementById('cusSearch').value.toLowerCase();
+  document.querySelectorAll('.cus-item').forEach(el=>{
+    el.style.display=el.querySelector('.cus-name').textContent.toLowerCase().includes(q)?'':'none';
+  });
+}
+
+
+// ── EXPENSES ──
+async function saveExpense(){
+  const amt=parseFloat(document.getElementById('expAmt').value)||0;
+  const cat=document.getElementById('expCat').value;
+  const note=document.getElementById('expNote').value||'';
+  if(!amt)return showToast('Amount ထည့်ပါ');
+  await db.collection('expenses').add({amount:amt,category:cat,note,dateKey:todayStr,timestamp:firebase.firestore.FieldValue.serverTimestamp()});
+  document.getElementById('expAmt').value='';document.getElementById('expNote').value='';
+  showToast('Expense saved');
+  loadExpenses();loadExpenseSummary();
+}
+function loadExpenses(){
+  db.collection('expenses').where('dateKey','==',todayStr).onSnapshot(snap=>{
+    const docs=[];snap.forEach(d=>docs.push({id:d.id,...d.data()}));
+    docs.sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0));
+    const catLabel={sc:'SC Purchase',op:'Operating',ot:'Other'};
+    const catCls={sc:'sc',op:'op',ot:'ot'};
+    let html='';let total=0;
+    docs.forEach(d=>{
+      total+=d.amount;
+      html+=`<div class="exp-item">
+        <span class="exp-tag ${catCls[d.category]||'ot'}">${catLabel[d.category]||d.category}</span>
+        <div style="flex:1;font-size:.83rem;font-weight:600;color:var(--g800)">${d.note||'—'}</div>
+        <div style="font-family:'Space Mono',monospace;font-size:.8rem;font-weight:700;color:var(--red)">${d.amount.toLocaleString()} K</div>
+        <button class="tx-act-btn del" onclick="askPin('deleteExp','${d.id}')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M4 6h12M8 6V4h4v2M15 6l-.8 10a2 2 0 0 1-2 1.8H7.8a2 2 0 0 1-2-1.8L5 6"/></svg></button>
+      </div>`;
+    });
+    localStorage.setItem('kgs_exp_total_'+todayStr,total);
+    document.getElementById('expList').innerHTML=html||'<p style="color:var(--g400);font-size:.82rem;padding:8px 4px">No expenses</p>';
+  });
+}
+function loadExpenseSummary(){
+  db.collection('expenses').where('dateKey','==',todayStr).get().then(snap=>{
+    let sc=0,op=0,total=0;
+    snap.forEach(d=>{const x=d.data();total+=x.amount;if(x.category==='sc')sc+=x.amount;else if(x.category==='op')op+=x.amount;});
+    document.getElementById('exp-sc').textContent=sc.toLocaleString();
+    document.getElementById('exp-op').textContent=op.toLocaleString();
+    document.getElementById('exp-total').textContent=total.toLocaleString();
+  });
+}
+
+// ── DASHBOARD ──
+async function loadDashboard(){
+  const d=document.getElementById('viewDate').value;
+  document.getElementById('d-date').textContent=d;
+  // Fetch opening from Firestore first (outside onSnapshot)
+  let opening=0;
+  try{
+    const balDoc=await db.collection('balances').doc(d).get();
+    if(balDoc.exists)opening=balDoc.data().opening||0;
+    else opening=parseFloat(localStorage.getItem('kgs_opening_'+d))||0;
+  }catch(e){opening=parseFloat(localStorage.getItem('kgs_opening_'+d))||0;}
+  db.collection('sales').where('dateKey','==',d).onSnapshot(snap=>{
+    let ml=0,mp=0,ms=0,tp=0,ts=0;
+    const packMap={};const bankMap={};
+    snap.forEach(doc=>{
+      const x=doc.data();
+      if(x.type==='MLBB'){ml++;mp+=(x.profit||0);ms+=(x.salePrice||0);
+        if(x.description&&x.description!=='0')packMap[x.description]=(packMap[x.description]||0)+1;
+      } else {
+        tp+=(x.profit||0);ts+=(x.salePrice||0);
+        const bk=x.description?.split(' ')[0]||'?';
+        const act=x.description?.includes('ထုတ်')?1:-1;
+        bankMap[bk]=(bankMap[bk]||0)+(x.salePrice||0)*act;
+      }
+    });
+    const net=mp+tp;
+    const exp=parseFloat(localStorage.getItem('kgs_exp_total_'+d))||0;
+    document.getElementById('d-profit').textContent=net.toLocaleString()+' K';
+    document.getElementById('d-sale').textContent=(ms+ts).toLocaleString();
+    document.getElementById('d-mlbbp').textContent=mp.toLocaleString();
+    document.getElementById('d-moneyp').textContent=tp.toLocaleString();
+    document.getElementById('d-opening').textContent=opening.toLocaleString();
+    document.getElementById('d-expense').textContent=exp.toLocaleString();
+    document.getElementById('d-cashflow').textContent=(opening+net-exp).toLocaleString();
+    const sorted=Object.entries(packMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    const rnks=['r1','r2','r3'];
+    document.getElementById('rankList').innerHTML=sorted.length?sorted.map(([k,v],i)=>`<div class="rank-item"><div class="rank-num ${rnks[i]||''}">${i+1}</div><div class="rank-info">${k}</div><div class="rank-cnt">${v}x</div></div>`).join(''):'<p style="color:var(--g400);font-size:.82rem">No data</p>';
+    const banks=Object.entries(bankMap);
+    document.getElementById('balGrid').innerHTML=banks.length?banks.map(([b,v])=>`<div class="bal-card ${v>=0?'pos':'neg'}"><div class="bal-card-name">${b}</div><div class="bal-card-amt">${v>=0?'+':''}${v.toLocaleString()} K</div></div>`).join(''):'<p style="color:var(--g400);font-size:.82rem">No data</p>';
+  });
+  const range=parseInt(document.querySelector('.ct.active')?.dataset?.range||7);
+  updateChart(range);
+}
+
+// ── CHART ──
+async function updateChart(days){
+  const labels=[],profits=[];
+  for(let i=days-1;i>=0;i--){
+    const d=new Date();d.setDate(d.getDate()-i);
+    const dk=d.toLocaleDateString('en-CA');
+    labels.push(dk.slice(5));
+    const snap=await db.collection('sales').where('dateKey','==',dk).get();
+    let p=0;snap.forEach(doc=>p+=(doc.data().profit||0));
+    profits.push(p);
+  }
+  const isDark=document.body.classList.contains('dark');
+  const gridColor=isDark?'rgba(255,255,255,.08)':'rgba(0,0,0,.06)';
+  const textColor=isDark?'#7aa0b8':'#94a3b8';
+  if(chartInst)chartInst.destroy();
+  const ctx=document.getElementById('profitChart').getContext('2d');
+  const grad=ctx.createLinearGradient(0,0,0,160);
+  grad.addColorStop(0,'rgba(29,106,122,.35)');grad.addColorStop(1,'rgba(29,106,122,0)');
+  chartInst=new Chart(ctx,{type:'line',data:{labels,datasets:[{data:profits,borderColor:'#2a8fa3',backgroundColor:grad,borderWidth:2.5,pointBackgroundColor:'#2a8fa3',pointRadius:3,tension:.4,fill:true}]},options:{responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.parsed.y.toLocaleString()} K`}}},scales:{x:{grid:{color:gridColor},ticks:{color:textColor,font:{size:10}}},y:{grid:{color:gridColor},ticks:{color:textColor,font:{size:10},callback:v=>v.toLocaleString()}}}}});
+}
+function setChartRange(n,el){
+  document.querySelectorAll('.ct').forEach(e=>e.classList.remove('active'));
+  el.classList.add('active');el.dataset.range=n;
+  updateChart(n);
+}
+
+// ── EXPORT CSV ──
+async function exportCSV(){
+  const d=document.getElementById('viewDate').value;
+  const snap=await db.collection('sales').where('dateKey','==',d).get();
+  const rows=[['Date','Time','Type','Description','Customer','Agent','Cost','Sale','Profit']];
+  snap.forEach(doc=>{
+    const x=doc.data();
+    const t=x.timestamp?x.timestamp.toDate().toLocaleTimeString():'';
+    rows.push([x.dateKey,t,x.type,x.description,x.userName,x.agentName||'General',x.cost||0,x.salePrice||0,x.profit||0]);
+  });
+  const csv=rows.map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download=`KGS_${d}.csv`;a.click();
+  showToast('CSV exported');
+}
+
+// ── MONTHLY PDF ──
+async function exportMonthlyPDF(){
+  const d=document.getElementById('viewDate').value;
+  const mStr=d.slice(0,7);
+  showToast('⏳ Generating PDF...');
+  const snap=await db.collection('sales').where('dateKey','>=',mStr+'-01').where('dateKey','<=',mStr+'-31').get();
+  const dayMap={};
+  snap.forEach(doc=>{
+    const x=doc.data();
+    if(!dayMap[x.dateKey])dayMap[x.dateKey]={profit:0,sale:0,count:0};
+    dayMap[x.dateKey].profit+=(x.profit||0);
+    dayMap[x.dateKey].sale+=(x.salePrice||0);
+    dayMap[x.dateKey].count++;
+  });
+  const {jsPDF}=window.jspdf;
+  const pdf=new jsPDF({unit:'mm',format:'a4'});
+  pdf.setFont('helvetica','bold');
+  pdf.setFontSize(18);pdf.text('King Game-Shop',105,20,{align:'center'});
+  pdf.setFontSize(11);pdf.setFont('helvetica','normal');
+  pdf.text(`Monthly Report: ${mStr}`,105,28,{align:'center'});
+  pdf.setDrawColor(29,106,122);pdf.setLineWidth(.5);pdf.line(20,32,190,32);
+  let y=40;let totalProfit=0;let totalSale=0;
+  pdf.setFontSize(9);pdf.setFont('helvetica','bold');
+  pdf.text('Date',22,y);pdf.text('Sales Count',70,y);pdf.text('Revenue',110,y);pdf.text('Profit',155,y);
+  y+=4;pdf.line(20,y,190,y);y+=6;
+  pdf.setFont('helvetica','normal');
+  Object.entries(dayMap).sort().forEach(([dk,v])=>{
+    pdf.text(dk,22,y);pdf.text(String(v.count),70,y);
+    pdf.text(v.sale.toLocaleString()+' K',110,y);pdf.text(v.profit.toLocaleString()+' K',155,y);
+    totalProfit+=v.profit;totalSale+=v.sale;y+=7;
+    if(y>270){pdf.addPage();y=20;}
+  });
+  pdf.setLineWidth(.5);pdf.line(20,y,190,y);y+=7;
+  pdf.setFont('helvetica','bold');
+  pdf.text('TOTAL',22,y);pdf.text(totalSale.toLocaleString()+' K',110,y);pdf.text(totalProfit.toLocaleString()+' K',155,y);
+  const mFileName = `KGS_Report_${mStr}.pdf`;
+  const mPdfBlob = pdf.output('blob');
+
+  // Share or download
+  let mShared = false;
+  try {
+    const mShareFile = new File([mPdfBlob], mFileName, { type: 'application/pdf' });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [mShareFile] })) {
+      await navigator.share({ files: [mShareFile], title: `Monthly Report: ${mStr}`, text: `King Game-Shop Monthly Report ${mStr}` });
+      mShared = true;
+    }
+  } catch (shareErr) {
+    if (shareErr.name === 'AbortError') mShared = true;
+  }
+  if (!mShared) {
+    const url = URL.createObjectURL(mPdfBlob);
+    const a = document.createElement('a'); a.href = url; a.download = mFileName; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  }
+  showToast('PDF exported');
+}
+
+// ── COPY SUMMARY ──
+function copySummary(){
+  const d=document.getElementById('viewDate').value;
+  const text=`King Game-Shop Report (${d})\nDia Profit: ${document.getElementById('d-mlbbp').textContent} K\nMoney Profit: ${document.getElementById('d-moneyp').textContent} K\nTotal Sale: ${document.getElementById('d-sale').textContent} K\nNet Profit: ${document.getElementById('d-profit').textContent}\nNet Cash: ${document.getElementById('d-cashflow').textContent} K`;
+  navigator.clipboard.writeText(text).then(()=>showToast('Copied'));
+}
+
+// ── CALENDAR ──
+async function renderCalendar(){
+  const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  document.getElementById('calMonthLabel').textContent=`${months[calMonth]} ${calYear}`;
+  document.getElementById('calDayHdrs').innerHTML=days.map(d=>`<div class="cal-day-hdr">${d}</div>`).join('');
+  const first=new Date(calYear,calMonth,1).getDay();
+  const daysIn=new Date(calYear,calMonth+1,0).getDate();
+  const today=new Date().toLocaleDateString('en-CA');
+  const mStr=`${calYear}-${String(calMonth+1).padStart(2,'0')}`;
+  const snap=await db.collection('sales').where('dateKey','>=',mStr+'-01').where('dateKey','<=',mStr+'-31').get();
+  const dayData={};
+  snap.forEach(doc=>{const x=doc.data();if(!dayData[x.dateKey])dayData[x.dateKey]={profit:0};dayData[x.dateKey].profit+=(x.profit||0);});
+  let html='';
+  for(let i=0;i<first;i++)html+=`<div class="cal-day empty"></div>`;
+  for(let d=1;d<=daysIn;d++){
+    const dk=`${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const data=dayData[dk];
+    html+=`<div class="cal-day ${dk===today?'today':''} ${data?'has-data':''}" onclick="showCalDay('${dk}')">
+      <div class="cal-day-num">${d}</div>
+      ${data?`<div class="cal-day-profit">${data.profit.toLocaleString()}</div>`:''}
+    </div>`;
+  }
+  document.getElementById('calGrid').innerHTML=html;
+}
+function changeCalMonth(dir){calMonth+=dir;if(calMonth>11){calMonth=0;calYear++;}else if(calMonth<0){calMonth=11;calYear--;}renderCalendar();}
+async function showCalDay(dk){
+  const snap=await db.collection('sales').where('dateKey','==',dk).get();
+  const docs=[];snap.forEach(d=>docs.push({id:d.id,...d.data()}));
+  docs.sort((a,b)=>(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0));
+  let ml=0,mp=0,tp=0;
+  docs.forEach(d=>{if(d.type==='MLBB'){ml++;mp+=(d.profit||0);}else tp+=(d.profit||0);});
+  document.getElementById('calDetailLabel').textContent=dk;
+  document.getElementById('calDetailStats').innerHTML=`
+    <div class="stat-card"><small>Net Profit</small><b style="color:var(--green)">${(mp+tp).toLocaleString()} K</b></div>
+    <div class="stat-card purple"><small>Diamond</small><b>${mp.toLocaleString()}</b></div>
+    <div class="stat-card green"><small>Money</small><b>${tp.toLocaleString()}</b></div>`;
+  document.getElementById('calDetailList').innerHTML=docs.map(d=>`<div class="tx-item">
+    <div class="tx-ico ${d.type==='MLBB'?'m':'t'}">${d.type==='MLBB'?'◆':'↔'}</div>
+    <div class="tx-info"><div class="tx-desc">${d.description}·${d.userName}</div></div>
+    <div class="tx-amts"><div class="tx-sale">${(d.salePrice||0).toLocaleString()} K</div><div class="tx-profit">+${(d.profit||0).toLocaleString()}</div></div>
+  </div>`).join('')||'<p style="color:var(--g400);font-size:.82rem;padding:10px">No data</p>';
+  document.getElementById('calDayDetail').classList.remove('hidden');
+}
+
+// ── TOAST ──
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2400);
+}
+
+// ── EDIT ──
+function openEdit(id,desc,cost,sale){
+  editDocId=id;
+  document.getElementById('editDesc').value=desc;
+  document.getElementById('editCost').value=cost;
+  document.getElementById('editSale').value=sale;
+  document.getElementById('editBd').classList.add('open');
+}
+function closeEdit(){document.getElementById('editBd').classList.remove('open');editDocId=null;}
+async function saveEdit(){
+  if(!editDocId)return;
+  const cost=parseFloat(document.getElementById('editCost').value)||0;
+  const sale=parseFloat(document.getElementById('editSale').value)||0;
+  const desc=document.getElementById('editDesc').value;
+  await db.collection('sales').doc(editDocId).update({cost,salePrice:sale,profit:sale-cost,description:desc});
+  closeEdit();showToast('Updated');
+}
+
+// ── PIN MODAL ──
+let pinBuf='',pinAct=null,pinArg=null;
+const PIN_INFO={admin:{t:'Admin Dashboard',s:'Owner PIN ထည့်ပါ'},lock:{t:'စာရင်းပိတ်မည်',s:'PIN အတည်ပြုပါ'},unlock:{t:'စာရင်းဖွင့်မည်',s:'PIN အတည်ပြုပါ'},delete:{t:'Delete မှတ်တမ်း',s:'PIN အတည်ပြုပါ'},deleteExp:{t:'Delete Expense',s:'PIN အတည်ပြုပါ'},deleteCus:{t:'Delete Customer',s:'PIN အတည်ပြုပါ'}};
+function askPin(action,arg){
+  // Staff can only access admin dashboard pin if they somehow trigger it — block deletes
+  if(currentRole==='staff'&&['delete','deleteExp','deleteCus'].includes(action)){
+    showToast('Admin ခွင့်ပြုချက် မရှိပါ');return;
+  }
+  pinAct=action;pinArg=arg||null;pinBuf='';
+  document.getElementById('pinErr').textContent='';
+  const i=PIN_INFO[action]||{t:'PIN',s:'PIN ထည့်ပါ'};
+  document.getElementById('pinTitle').textContent=i.t;
+  document.getElementById('pinSub').textContent=i.s;
+  updDots();document.getElementById('pinBd').classList.add('open');
+}
+function closePin(){document.getElementById('pinBd').classList.remove('open');pinBuf='';}
+function pk(k){if(pinBuf.length>=6)return;pinBuf+=k;updDots();if(pinBuf.length===6)setTimeout(checkPin,120);}
+function pdel(){pinBuf=pinBuf.slice(0,-1);updDots();document.getElementById('pinErr').textContent='';}
+function updDots(){for(let i=0;i<6;i++){const d=document.getElementById('pd'+i);d.classList.remove('on','err');if(i<pinBuf.length)d.classList.add('on');}}
+async function checkPin(){
+  if(pinBuf!==OWNER_PIN){
+    for(let i=0;i<6;i++){const d=document.getElementById('pd'+i);d.classList.remove('on');if(i<pinBuf.length)d.classList.add('err');}
+    document.getElementById('pinErr').textContent='PIN မမှန်ပါ';
+    setTimeout(()=>{pinBuf='';updDots();document.getElementById('pinErr').textContent='';},900);
+    return;
+  }
+  const act=pinAct,arg=pinArg;
+  closePin();pinAct=null;pinArg=null;
+  if(act==='admin'){document.getElementById('adminActionsWrap').classList.remove('hidden');showPage('dashboard',document.querySelectorAll('.nav-tab')[1]);showToast('Admin unlocked');}
+  else if(act==='lock')await updateCloudLock(true);
+  else if(act==='unlock')await updateCloudLock(false);
+  else if(act==='delete'&&arg)await db.collection('sales').doc(arg).delete().then(()=>showToast('Deleted'));
+  else if(act==='deleteExp'&&arg)await db.collection('expenses').doc(arg).delete().then(()=>showToast('Deleted'));
+  else if(act==='deleteCus'&&arg){
+    // Delete all sales records for this customer name
+    const snap=await db.collection('sales').where('userName','==',arg).get();
+    const batch=db.batch();
+    snap.forEach(d=>batch.delete(d.ref));
+    await batch.commit();
+    showToast('Customer deleted');
+    loadCustomers();
+  }
+}
+// ── SETTINGS PAGE ──
+function showSettingsPage(){
+  // Only show user management to admin
+  if(currentRole==='admin'){
+    document.getElementById('userMgmtCard').style.display='';
+    loadUserManagement();
+  }
+  loadRateHistory();
+  loadProfitMargins();
+  loadFilterAgents();
+  // init calc rate from current SC rate
+  const cr=document.getElementById('calcRate');
+  if(cr){cr.value=localStorage.getItem('lastSCRate')||'115';recalcPacks();}
+  loadTgConfig();
+  loadSummaryTime();
+}
+
+// ── LOCK / UNLOCK (Admin only — PIN မလို) ──
+async function confirmLockUnlock(action){
+  const msg = action==='lock' ? 'စာရင်းပိတ်မှာ သေချာပါသလား?' : 'စာရင်းဖွင့်မှာ သေချာပါသလား?';
+  if(!confirm(msg)) return;
+  await updateCloudLock(action==='lock');
+  showToast(action==='lock' ? '🔒 စာရင်းပိတ်ပြီး' : '🔓 စာရင်းဖွင့်ပြီး');
+}
+
+// ── USER MANAGEMENT (Admin only) ──
+async function loadUserManagement(){
+  const list=document.getElementById('userList');
+  if(!list)return;
+  list.innerHTML='<p style="color:var(--g400);font-size:.82rem">Loading...</p>';
+  try{
+    const snap=await db.collection('users').get();
+    if(snap.empty){list.innerHTML='<p style="color:var(--g400);font-size:.82rem">No users</p>';return;}
+    list.innerHTML=snap.docs.map(d=>{
+      const u=d.data();
+      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--g100)">
+        <img src="${u.photo||''}" onerror="this.style.display='none'" style="width:34px;height:34px;border-radius:50%;flex-shrink:0;border:1.5px solid var(--g200)">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:.83rem;color:var(--g800)">${u.name||'Unknown'}</div>
+          <div style="font-size:.7rem;color:var(--g400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.email||''}</div>
+        </div>
+        <select onchange="changeUserRole('${d.id}',this.value)" style="font-size:.75rem;padding:5px 8px;border-radius:8px;border:1.5px solid var(--g200);background:var(--g50);color:var(--g800);font-weight:700;cursor:pointer">
+          <option value="staff" ${u.role!=='admin'?'selected':''}>👤 Staff</option>
+          <option value="admin" ${u.role==='admin'?'selected':''}>👑 Admin</option>
+        </select>
+      </div>`;
+    }).join('');
+  }catch(e){list.innerHTML='<p style="color:var(--red);font-size:.82rem">Error loading users</p>';}
+}
+async function changeUserRole(uid, newRole){
+  try{
+    await db.collection('users').doc(uid).update({role:newRole});
+    showToast('Role updated → '+newRole);
+  }catch(e){showToast('Error: '+e.message);}
+}
+
+// ── PIN CHANGE ──
+function changePin(){
+  const cur=document.getElementById('curPin').value;
+  const nw=document.getElementById('newPin').value;
+  const cf=document.getElementById('confirmPin').value;
+  const msg=document.getElementById('pinChangeMsg');
+  if(cur!==OWNER_PIN){msg.style.color='var(--red)';msg.textContent='Current PIN မမှန်ပါ';return;}
+  if(nw.length<4){msg.style.color='var(--red)';msg.textContent='PIN အနည်းဆုံး ၄ လုံးထည့်ပါ';return;}
+  if(nw!==cf){msg.style.color='var(--red)';msg.textContent='PIN မတူညီပါ';return;}
+  OWNER_PIN=nw;
+  localStorage.setItem('kgs_pin',nw);
+  document.getElementById('curPin').value='';
+  document.getElementById('newPin').value='';
+  document.getElementById('confirmPin').value='';
+  msg.style.color='var(--green)';msg.textContent='PIN ပြောင်းပြီးပါပြီ';
+  setTimeout(()=>msg.textContent='',2500);
+}
+
+
+
+// ── SC RATE HISTORY ──
+function loadRateHistory(){
+  const hist=JSON.parse(localStorage.getItem('kgs_rate_hist')||'[]').reverse().slice(0,20);
+  if(!hist.length){document.getElementById('rateHistList').innerHTML='<p style="color:var(--g400);font-size:.82rem">No history</p>';return;}
+  document.getElementById('rateHistList').innerHTML=hist.map(h=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--g50);border-radius:8px;margin-bottom:6px">
+      <span style="font-family:'Space Mono',monospace;font-weight:700;color:var(--teal);font-size:.9rem">${h.rate}</span>
+      <span style="font-size:.7rem;color:var(--g400)">${new Date(h.time).toLocaleString()}</span>
+    </div>`).join('');
+}
+
+// ── PROFIT MARGIN BY PACK ──
+function loadProfitMargins(){
+  const rate=parseFloat(localStorage.getItem('lastSCRate'))||115;
+  const packs=[
+    {name:'50+50 Dia',sc:39},{name:'150+150 Dia',sc:116.9},{name:'250+250 Dia',sc:187.5},{name:'500+500 Dia',sc:385},
+    {name:'86 Dia',sc:61.5},{name:'172 Dia',sc:122},{name:'257 Dia',sc:177.5},{name:'343 Dia',sc:239},
+    {name:'429 Dia',sc:299.5},{name:'514 Dia',sc:355},{name:'600 Dia',sc:416.5},{name:'706 Dia',sc:480},
+    {name:'878 Dia',sc:602},{name:'1050 Dia',sc:724},{name:'Weekly Pass',sc:76},{name:'Twilight Pass',sc:402.5}
+  ];
+  db.collection('sales').where('dateKey','==',todayStr).where('type','==','MLBB').get().then(snap=>{
+    const saleMap={};
+    snap.forEach(d=>{const x=d.data();if(x.description&&x.description!=='0')saleMap[x.description]=(saleMap[x.description]||{count:0,totalSale:0,totalCost:0});saleMap[x.description].count++;saleMap[x.description].totalSale+=(x.salePrice||0);saleMap[x.description].totalCost+=(x.cost||0);});
+    const html=packs.map(p=>{
+      const cost=Math.round(p.sc*rate);
+      const soldData=saleMap[p.name];
+      const avgSale=soldData?Math.round(soldData.totalSale/soldData.count):0;
+      const margin=avgSale>0?Math.round((avgSale-cost)/avgSale*100):0;
+      const barW=Math.min(100,Math.max(0,margin*3));
+      return `<div style="padding:9px 12px;background:var(--g50);border-radius:10px;margin-bottom:7px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+          <span style="font-size:.8rem;font-weight:600;color:var(--g800)">${p.name}</span>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span style="font-family:'Space Mono',monospace;font-size:.7rem;color:var(--g400)">Cost: ${cost.toLocaleString()}</span>
+            ${soldData?`<span style="font-family:'Space Mono',monospace;font-size:.72rem;font-weight:700;color:${margin>20?'var(--green)':margin>10?'var(--orange)':'var(--red)'}">${margin}%</span>`:'<span style="font-size:.68rem;color:var(--g300)">no sales</span>'}
+          </div>
+        </div>
+        ${soldData?`<div style="height:4px;background:var(--g200);border-radius:2px"><div style="width:${barW}%;height:100%;border-radius:2px;background:${margin>20?'var(--green)':margin>10?'var(--orange)':'var(--red)'}"></div></div>`:''}
+      </div>`;
+    }).join('');
+    document.getElementById('marginList').innerHTML=html;
+  });
+}
+
+// ── TX FILTER ──
+function loadFilterAgents(){
+  const sel=document.getElementById('filterAgent');
+  sel.innerHTML='<option value="">All</option>';
+  agents.forEach(a=>{const o=document.createElement('option');o.value=a.name;o.textContent=a.name;sel.appendChild(o);});
+  document.getElementById('filterFrom').value=todayStr;
+  document.getElementById('filterTo').value=todayStr;
+}
+async function runFilter(){
+  const from=document.getElementById('filterFrom').value;
+  const to=document.getElementById('filterTo').value;
+  const type=document.getElementById('filterType').value;
+  const agent=document.getElementById('filterAgent').value;
+  if(!from||!to){showToast('Date range ထည့်ပါ');return;}
+  let q=db.collection('sales').where('dateKey','>=',from).where('dateKey','<=',to);
+  if(type)q=q.where('type','==',type);
+  const snap=await q.get();
+  let docs=[];
+  snap.forEach(d=>docs.push({id:d.id,...d.data()}));
+  if(agent)docs=docs.filter(d=>d.agentName===agent);
+  docs.sort((a,b)=>b.dateKey.localeCompare(a.dateKey)||(b.timestamp?.seconds||0)-(a.timestamp?.seconds||0));
+  let totalSale=0,totalProfit=0;
+  docs.forEach(d=>{totalSale+=(d.salePrice||0);totalProfit+=(d.profit||0);});
+  const summaryHtml=`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px">
+    <div class="stat-card"><small>Results</small><b>${docs.length}</b></div>
+    <div class="stat-card"><small>Revenue</small><b style="color:var(--teal)">${totalSale.toLocaleString()}</b></div>
+    <div class="stat-card green"><small>Profit</small><b>${totalProfit.toLocaleString()}</b></div>
+  </div>`;
+  const listHtml=docs.map(d=>`<div class="tx-item">
+    <div class="tx-ico ${d.type==='MLBB'?'m':'t'}">${d.type==='MLBB'?'◆':'⇄'}</div>
+    <div class="tx-info">
+      <div class="tx-desc">${d.description} · ${d.userName}</div>
+      <div class="tx-meta">${d.dateKey}${d.agentName&&d.agentName!=='General'?' · '+d.agentName:''}</div>
+    </div>
+    <div class="tx-amts">
+      <div class="tx-sale">${(d.salePrice||0).toLocaleString()} K</div>
+      <div class="tx-profit">+${(d.profit||0).toLocaleString()} K</div>
+    </div>
+  </div>`).join('') || '<p style="color:var(--g400);font-size:.82rem;padding:10px">No results</p>';
+  document.getElementById('filterResults').innerHTML=summaryHtml+listHtml;
+}
+
+// ── ONLINE/OFFLINE INDICATOR ──
+function updateOnlineStatus(){
+  const dot=document.getElementById('onlineDot');
+  if(!dot)return;
+  if(navigator.onLine){dot.className='online-dot on';}
+  else{dot.className='online-dot off';}
+}
+window.addEventListener('online',updateOnlineStatus);
+window.addEventListener('offline',updateOnlineStatus);
+updateOnlineStatus();
+
+// ── PLAYER ID AUTO-SUGGEST ──
+function getPlayerHistory(){
+  return JSON.parse(localStorage.getItem('kgs_player_hist')||'{}');
+}
+function savePlayerToHistory(name,pack){
+  if(!name||name==='No Name')return;
+  const hist=getPlayerHistory();
+  if(!hist[name])hist[name]={count:0,packs:{},lastPack:''};
+  hist[name].count++;
+  hist[name].lastPack=pack;
+  hist[name].packs[pack]=(hist[name].packs[pack]||0)+1;
+  localStorage.setItem('kgs_player_hist',JSON.stringify(hist));
+}
+function showPlayerSuggest(val){
+  const box=document.getElementById('playerSuggest');
+  if(!val||val.length<1){box.style.display='none';return;}
+  const hist=getPlayerHistory();
+  const matches=Object.entries(hist)
+    .filter(([k])=>k.toLowerCase().includes(val.toLowerCase()))
+    .sort((a,b)=>b[1].count-a[1].count)
+    .slice(0,6);
+  if(!matches.length){box.style.display='none';return;}
+  box.innerHTML=matches.map(([name,d])=>`
+    <div class="suggest-item" onclick="selectPlayer('${name.replace(/'/g,"\'")}','${(d.lastPack||'').replace(/'/g,"\'")}')">
+      <div class="suggest-name">${name}</div>
+      <div class="suggest-meta">${d.count}x · Last: ${d.lastPack||'—'}</div>
+    </div>`).join('');
+  box.style.display='block';
+}
+function selectPlayer(name,lastPack){
+  document.getElementById('playerId').value=name;
+  document.getElementById('playerSuggest').style.display='none';
+  // auto-select last pack if available
+  if(lastPack&&lastPack!=='0'){
+    const sel=document.getElementById('diaPack');
+    for(let o of sel.options){if(o.value===lastPack){sel.value=lastPack;updateCost();break;}}
+  }
+}
+// Hide suggest on outside click
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#playerSuggest')&&e.target.id!=='playerId'){
+    const box=document.getElementById('playerSuggest');
+    if(box)box.style.display='none';
+  }
+});
+
+// ── PACK PRICE CALCULATOR + CURRENCY ──
+const PACKS=[
+  {name:'50+50 Dia',sc:39},{name:'150+150 Dia',sc:116.9},{name:'250+250 Dia',sc:187.5},{name:'500+500 Dia',sc:385},
+  {name:'86 Dia',sc:61.5},{name:'172 Dia',sc:122},{name:'257 Dia',sc:177.5},{name:'343 Dia',sc:239},
+  {name:'429 Dia',sc:299.5},{name:'514 Dia',sc:355},{name:'600 Dia',sc:416.5},{name:'706 Dia',sc:480},
+  {name:'878 Dia',sc:602},{name:'1050 Dia',sc:724},{name:'2195 Dia',sc:1453},{name:'3688 Dia',sc:2424},
+  {name:'5532 Dia',sc:3660},{name:'9288 Dia',sc:6079},
+  {name:'Weekly Pass',sc:76},{name:'Twilight Pass',sc:402.5}
+];
+function recalcPacks(){
+  const rate=parseFloat(document.getElementById('calcRate')?.value)||0;
+  const el=document.getElementById('calcTable');
+  if(!el)return;
+  if(!rate){el.innerHTML='<p style="color:var(--g400);font-size:.82rem">SC Rate ထည့်ပါ</p>';return;}
+  const rows=PACKS.map(p=>{
+    const cost=Math.round(p.sc*rate);
+    return `<div class="calc-row">
+      <div class="calc-pack">${p.name}</div>
+      <div style="font-family:'Space Mono',monospace;font-size:.82rem;font-weight:700;color:var(--navy)">${cost.toLocaleString()} K</div>
+    </div>`;
+  }).join('');
+  el.innerHTML=rows;
+}
+
+// Hook into saveData to record player history
+const _origSaveData=saveData;
+saveData=async function(){
+  const type=document.getElementById('mainType').value;
+  const name=type==='MLBB'?(document.getElementById('playerId').value||'No Name'):(document.getElementById('customerPhone').value||'No Name');
+  const pack=type==='MLBB'?(document.getElementById('diaPack')?.value||''):'';
+  await _origSaveData();
+  if(type==='MLBB') savePlayerToHistory(name,pack);
+};
+
+</script>
+
+</div>
+
+<!-- ══ TICKET SECTION ══ -->
+<div class="app-section" id="section-ticket" style="display:none">
+
+
+<p class="page-title">🚌 E-Ticket Generator</p>
+<p class="page-sub">King Travel · Authorized Ticketing</p>
+<div style="text-align:center;margin-bottom:18px;position:relative;z-index:1">
+  <button class="hist-open-btn" onclick="openHistory()">
+    <svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;margin-right:6px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    Ticket History
+  </button>
+</div>
+
+<!-- ═══════════════ MAIN FORM CARD ═══════════════ -->
+<div class="ticket-card">
+
+  <!-- HEADER -->
+  <div class="card-header">
+    <div class="logo-upload-area">
+      <div class="logo-box" onclick="document.getElementById('logoInput').click()" title="Click to upload logo">
+        <img id="logoPreview" src="" alt="" style="display:none;width:100%;height:100%;object-fit:contain;border-radius:10px"/>
+        <svg id="logoPlaceholderIcon" viewBox="0 0 32 32" width="26" height="26" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="8" width="26" height="16" rx="3" stroke="#7cc4d8" stroke-width="1.8"/>
+          <rect x="3" y="11" width="26" height="2" stroke="#7cc4d8" stroke-width="1.2"/>
+          <circle cx="9" cy="26" r="2" stroke="#7cc4d8" stroke-width="1.5"/>
+          <circle cx="23" cy="26" r="2" stroke="#7cc4d8" stroke-width="1.5"/>
+          <path d="M3 18h26" stroke="#7cc4d8" stroke-width="1.2" stroke-dasharray="3 2"/>
+          <path d="M16 8V5" stroke="#c9a84c" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <input type="file" id="logoInput" accept="image/*" onchange="handleLogo(event)" style="display:none"/>
+      <div class="brand-text">
+        <div class="ticket-brand-name">King Travel</div>
+        <div class="ticket-brand-tagline">Travel & Ticket Services</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="agent-hotline-wrap">
+        <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="#1d6a7a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.6;flex-shrink:0"><path d="M3 5a1 1 0 0 1 1-1h2.5l1 3-1.5 1a9 9 0 0 0 4 4l1-1.5 3 1V15a1 1 0 0 1-1 1A13 13 0 0 1 3 5z"/></svg>
+        <input class="agent-phone-input" type="text" id="agentPhone" placeholder="Hotline" value="09446627892"/>
+      </div>
+      <div class="eticket-badge">
+        <svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 0 3V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-1.5a1.5 1.5 0 0 0 0-3V7z"/><path d="M8 10h4" stroke-dasharray="2 1"/></svg>
+        E-TICKET
+      </div>
+    </div>
+  </div>
+
+  <!-- BODY -->
+  <div class="ticket-body">
+
+    <!-- REF NO FROM -->
+    <div class="ref-from-row">
+      <span class="ref-from-label">📋 REF NO FROM</span>
+      <input type="text" id="refNoFrom" class="ref-from-input" placeholder="Agent name / Company name"/>
+    </div>
+
+    <!-- REF NO -->
+    <div class="ref-row">
+      <span class="ref-label"><span>#</span> REF NO:</span>
+      <input type="text" id="refNo" placeholder="#KT-100239"/>
+      <span style="color:#94a3b8;font-size:0.8rem;margin-left:auto;white-space:nowrap">Agent Hotline: <span id="refHotlineDisplay" style="color:#1d6a7a;font-weight:600">09446627892</span></span>
+    </div>
+
+    <!-- TRIP INFO -->
+    <div class="section-title"><span>🗺️</span> Trip Information</div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label>Bus Operator</label>
+        <input type="text" id="busOperator" placeholder="e.g. Elite, JJ Express"/>
+      </div>
+      <div class="field">
+        <label>Departure Date & Time</label>
+        <div class="datetime-wrap">
+          <input type="datetime-local" id="departureTime"/>
+          <span class="datetime-icon">📅</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Bus Type</label>
+        <input type="text" id="busType" placeholder="e.g. 2+1 VIP High-Class"/>
+      </div>
+      <div class="field">
+        <label>Arrival Date & Time</label>
+        <div class="datetime-wrap">
+          <input type="datetime-local" id="arrivalTime"/>
+          <span class="datetime-icon">📅</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- JOURNEY -->
+    <div style="margin-bottom:14px">
+      <div class="field" style="margin-bottom:4px"><label>Journey (From – To)</label></div>
+      <div class="journey-grid">
+        <div class="field">
+          <input type="text" id="journeyFrom" placeholder="From"/>
+        </div>
+        <div class="journey-arrow">→</div>
+        <div class="field">
+          <input type="text" id="journeyTo" placeholder="To"/>
+        </div>
+      </div>
+    </div>
+
+    <div class="field" style="margin-bottom:20px">
+      <label>Route / Highway</label>
+      <input type="text" id="route" placeholder="e.g. Yangon-Mandalay Expressway"/>
+    </div>
+
+    <div class="ticket-divider"></div>
+
+    <!-- PASSENGER + SPECIAL REQUEST -->
+    <div class="grid-2" style="margin-bottom:14px">
+      <div>
+        <div class="section-title" style="margin-bottom:14px"><span>👤</span> Passenger Details</div>
+        <div class="field" style="margin-bottom:12px">
+          <label>Traveller Name</label>
+          <input type="text" id="travellerName" placeholder="Full Name"/>
+        </div>
+        <div class="field" style="margin-bottom:12px">
+          <label>Seat No(s)</label>
+          <input type="text" id="seatNo" placeholder="e.g. A1, A2"/>
+        </div>
+        <div class="field" style="margin-bottom:12px">
+          <label>Phone Number</label>
+          <input type="text" id="phone" placeholder="09xxxxxxxx"/>
+        </div>
+        <div class="field" style="margin-bottom:12px">
+          <label>Booking Date</label>
+          <div class="datetime-wrap">
+            <input type="date" id="bookingDate"/>
+            <span class="datetime-icon">📅</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="section-title" style="margin-bottom:14px"><span>✏️</span> Special Request</div>
+        <div class="field special-request" style="margin-bottom:12px">
+          <label>Request to Bus Operator</label>
+          <textarea id="specialRequest" placeholder="e.g. Prefer window seat, need extra blanket..."></textarea>
+        </div>
+        <div class="field" style="margin-bottom:12px">
+          <label>Bus Operator Phone</label>
+          <input type="text" id="busOperatorPhone" placeholder="09 xxx xxx xxx"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- AMOUNT -->
+    <div class="amount-row">
+      <div class="field">
+        <label>Number of Seats</label>
+        <input type="text" id="numSeats" placeholder="e.g. 2"/>
+      </div>
+      <div class="field">
+        <label>Total Amount</label>
+        <input type="text" id="totalAmount" placeholder="e.g. 60,000 MMK"/>
+      </div>
+    </div>
+
+    <!-- NOTICE BOX -->
+    <div class="notice-box">
+      <div class="notice-header">
+        <span class="notice-label">⚠️ Notice by</span>
+        <span class="notice-operator-tag" id="noticeOperatorTag">Bus Operator</span>
+      </div>
+      <textarea id="noticeText" placeholder="ဉပမာ — ခရီးသွားထောက်ခံစာ မိတ္တူတစ်စောင် ယူလာပါ။ မှတ်ပုံတင် မိတ္တူ ပါရပါမည်။ ကားပေါ်တက်ချိန် ၁၅ မိနစ် ကြိုရောက်ပါ။"></textarea>
+    </div>
+
+  </div><!-- /card-body -->
+
+  <!-- FOOTER BAND -->
+  <div class="card-footer-band">
+    <div class="footer-logo-row">
+      <div class="footer-logo-box">
+        <img id="footerLogoPreview" src="" alt="" style="display:none"/>
+        <span class="footer-logo-placeholder" id="footerLogoPlaceholder">🚌</span>
+      </div>
+      <span class="footer-brand-name">KING TRAVEL</span>
+    </div>
+    <div class="footer-sub">Authorized Ticketing Voucher</div>
+    <div class="footer-thanks">Thank you for choosing King Travel. Have a safe journey!</div>
+    <div class="footer-contacts">
+      <a href="tel:09446627892"><span class="footer-icon">📞</span> 09446627892</a>
+      <a href="mailto:kingtravel093@gmail.com"><span class="footer-icon">✉️</span> kingtravel093@gmail.com</a>
+    </div>
+  </div>
+
+  <!-- DOWNLOAD BUTTON -->
+  <div style="padding:4px 20px 22px;">
+    <button class="dl-btn" onclick="downloadPDF()">
+      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15h12"/></svg>
+      ⬇️ Download / Share PDF (E-Ticket)
+    </button>
+  </div>
+
+</div><!-- /card -->
+
+
+<!-- ═══════════════ HIDDEN PDF TEMPLATE ═══════════════ -->
+<div id="pdfTemplate">
+
+  <div class="pdf-header">
+    <div class="pdf-logo-wrap" id="pdfLogoWrap">
+      <img id="pdfLogoImg" src="" alt="" style="display:none;width:100%;height:100%;object-fit:contain"/>
+      <span class="pdf-logo-icon" id="pdfLogoIcon">🚌</span>
+    </div>
+    <div class="pdf-brand">
+      <div class="pdf-brand-name">KING TRAVEL</div>
+      <div class="pdf-brand-tag">Travel & Tickets Service</div>
+    </div>
+    <div class="pdf-badge">✈ E-TICKET</div>
+  </div>
+
+  <div class="pdf-ref-row">
+    <span style="display:flex;flex-direction:column;gap:2px">
+      <span id="pdf-refNoFrom-wrap" style="display:none;font-size:10px;font-weight:700;letter-spacing:0.08em;color:#b07d00">📋 REF FROM: <span id="pdf-refNoFrom" style="color:#92600a"></span></span>
+      <span><span class="pdf-ref-label"># REF NO: </span><span class="pdf-ref-val" id="pdf-refNo">#KT-100239</span></span>
+    </span>
+    <span class="pdf-hotline">Agent Hotline: <span class="pdf-hotline-val" id="pdf-agentPhone">09446627892</span></span>
+  </div>
+
+  <div class="pdf-body">
+
+    <div class="pdf-section-title">🗺️ Trip Information</div>
+    <div class="pdf-grid2">
+      <div>
+        <div class="pdf-field"><div class="pdf-field-label">Bus Operator</div><div class="pdf-field-val" id="pdf-busOperator"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Bus Type</div><div class="pdf-field-val" id="pdf-busType"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Journey (From – To)</div><div class="pdf-field-val pdf-journey-row"><span id="pdf-from"></span><span class="pdf-arrow">→</span><span id="pdf-to"></span></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Route / Highway</div><div class="pdf-field-val" id="pdf-route"></div></div>
+      </div>
+      <div>
+        <div class="pdf-field"><div class="pdf-field-label">Departure Date & Time</div><div class="pdf-field-val" id="pdf-departure"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Arrival Date & Time</div><div class="pdf-field-val" id="pdf-arrival"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Booking Date</div><div class="pdf-field-val" id="pdf-bookingDate"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Bus Operator Phone</div><div class="pdf-field-val" id="pdf-busOpPhone"></div></div>
+      </div>
+    </div>
+
+    <div class="pdf-divider"></div>
+
+    <div class="pdf-bottom-grid">
+      <div>
+        <div class="pdf-section-title">👤 Passenger Details</div>
+        <div class="pdf-field"><div class="pdf-field-label">Traveller Name</div><div class="pdf-field-val" id="pdf-travellerName"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Seat No(s)</div><div class="pdf-field-val" id="pdf-seatNo"></div></div>
+        <div class="pdf-field"><div class="pdf-field-label">Phone Number</div><div class="pdf-field-val" id="pdf-phone"></div></div>
+      </div>
+      <div>
+        <div class="pdf-section-title">✏️ Special Request</div>
+        <div class="pdf-field"><div class="pdf-field-label">Request to Bus Operator</div><div class="pdf-field-val pdf-special-val" id="pdf-special"></div></div>
+      </div>
+    </div>
+
+    <div class="pdf-amount-row">
+      <div class="pdf-field" style="border:none;padding:0;margin:0">
+        <div class="pdf-field-label">Number of Seats</div>
+        <div class="pdf-amount-val" id="pdf-numSeats"></div>
+      </div>
+      <div class="pdf-field" style="border:none;padding:0;margin:0">
+        <div class="pdf-field-label">Total Amount</div>
+        <div class="pdf-amount-val" id="pdf-totalAmount"></div>
+      </div>
+    </div>
+
+    <!-- NOTICE -->
+    <div class="pdf-notice-box" id="pdf-notice-wrap">
+      <div class="pdf-notice-header">
+        <span class="pdf-notice-label">⚠️ NOTICE BY</span>
+        <span class="pdf-notice-operator" id="pdf-noticeOperator"></span>
+      </div>
+      <div class="pdf-notice-text" id="pdf-noticeText"></div>
+    </div>
+
+  </div><!-- /pdf-body -->
+
+  <div class="pdf-footer">
+    <div class="pdf-footer-logo-row">
+      <div class="pdf-footer-logo-wrap" id="pdfFooterLogoWrap">
+        <img id="pdfFooterLogoImg" src="" alt="" style="display:none;width:100%;height:100%;object-fit:contain"/>
+        <span class="pdf-footer-logo-icon" id="pdfFooterLogoIcon">🚌</span>
+      </div>
+      <span class="pdf-footer-name">KING TRAVEL</span>
+    </div>
+    <div class="pdf-footer-sub">Authorized Ticketing Voucher</div>
+    <div class="pdf-footer-thanks">Thank you for choosing King Travel. Have a safe journey!</div>
+    <div class="pdf-footer-contacts">
+      <span>📞 09446627892</span>
+      <span>✉️ kingtravel093@gmail.com</span>
+    </div>
+  </div>
+
+</div><!-- /pdfTemplate -->
+
+
+<script>
+  // ── Sync hotline display ──
+  document.getElementById('agentPhone').addEventListener('input', function(){
+    document.getElementById('refHotlineDisplay').textContent = this.value;
+  });
+
+  // ── Sync bus operator name → notice tag ──
+  document.getElementById('busOperator').addEventListener('input', function(){
+    const tag = document.getElementById('noticeOperatorTag');
+    tag.textContent = this.value.trim() || 'Bus Operator';
+  });
+
+  // ── Logo handler ──
+  let logoDataURL = '';
+  function handleLogo(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      logoDataURL = ev.target.result;
+      // Form header
+      const prev = document.getElementById('logoPreview');
+      prev.src = logoDataURL; prev.style.display = 'block';
+      document.getElementById('logoPlaceholderIcon').style.display = 'none';
+      // Form footer
+      const fPrev = document.getElementById('footerLogoPreview');
+      fPrev.src = logoDataURL; fPrev.style.display = 'block';
+      document.getElementById('footerLogoPlaceholder').style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Format datetime for display ──
+  function fmtDateTime(val){
+    if(!val) return '—';
+    const d = new Date(val);
+    if(isNaN(d)) return val;
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    let h = d.getHours(), m = d.getMinutes();
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    const mm = m < 10 ? '0'+m : m;
+    return `${h}:${mm} ${ampm}  (${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()})`;
+  }
+  function fmtDate(val){
+    if(!val) return '—';
+    const d = new Date(val+'T00:00:00');
+    if(isNaN(d)) return val;
+    return `${d.getDate().toString().padStart(2,'0')}.${(d.getMonth()+1).toString().padStart(2,'0')}.${d.getFullYear()}`;
+  }
+  function populatePDF(){
+    const g = id => document.getElementById(id).value;
+    const s = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val || '—'; };
+
+    s('pdf-refNo', g('refNo') || '#KT-000000');
+    const refFrom = g('refNoFrom');
+    const refFromWrap = document.getElementById('pdf-refNoFrom-wrap');
+    if(refFrom.trim()) {
+      s('pdf-refNoFrom', refFrom);
+      refFromWrap.style.display = 'inline';
+    } else {
+      refFromWrap.style.display = 'none';
+    }
+    s('pdf-agentPhone', g('agentPhone') || '09446627892');
+    s('pdf-busOperator', g('busOperator'));
+    s('pdf-busType', g('busType'));
+    s('pdf-from', g('journeyFrom'));
+    s('pdf-to', g('journeyTo'));
+    s('pdf-route', g('route'));
+    s('pdf-departure', fmtDateTime(g('departureTime')));
+    s('pdf-arrival',   fmtDateTime(g('arrivalTime')));
+    s('pdf-bookingDate', fmtDate(g('bookingDate')));
+    s('pdf-busOpPhone', g('busOperatorPhone'));
+    s('pdf-travellerName', g('travellerName'));
+    s('pdf-seatNo', g('seatNo'));
+    s('pdf-phone', g('phone'));
+    s('pdf-special', g('specialRequest') || '—');
+    s('pdf-numSeats', g('numSeats'));
+    s('pdf-totalAmount', g('totalAmount'));
+
+    // Notice
+    const noticeText = g('noticeText');
+    const noticeWrap = document.getElementById('pdf-notice-wrap');
+    if(noticeText.trim()){
+      s('pdf-noticeOperator', g('busOperator') || 'Bus Operator');
+      const ntEl = document.getElementById('pdf-noticeText');
+      if(ntEl) ntEl.textContent = noticeText;
+      noticeWrap.style.display = 'block';
+    } else {
+      noticeWrap.style.display = 'none';
+    }
+
+    // Logo in PDF header
+    const pdfLogoImg = document.getElementById('pdfLogoImg');
+    const pdfLogoIcon = document.getElementById('pdfLogoIcon');
+    if(logoDataURL){
+      pdfLogoImg.src = logoDataURL; pdfLogoImg.style.display = 'block';
+      pdfLogoIcon.style.display = 'none';
+    } else {
+      pdfLogoImg.style.display = 'none';
+      pdfLogoIcon.style.display = 'block';
+    }
+    // Logo in PDF footer
+    const pdfFLogoImg = document.getElementById('pdfFooterLogoImg');
+    const pdfFLogoIcon = document.getElementById('pdfFooterLogoIcon');
+    if(logoDataURL){
+      pdfFLogoImg.src = logoDataURL; pdfFLogoImg.style.display = 'block';
+      pdfFLogoIcon.style.display = 'none';
+    } else {
+      pdfFLogoImg.style.display = 'none';
+      pdfFLogoIcon.style.display = 'block';
+    }
+  }
+
+  async function downloadPDF(){
+    // Auto-save to Firestore (fire-and-forget — don't block PDF generation)
+    if(typeof window.saveTicketToFirestore === 'function') {
+      const g = id => document.getElementById(id).value;
+      window.saveTicketToFirestore({
+        refNo: g('refNo'),
+        refNoFrom: g('refNoFrom'),
+        busOperator: g('busOperator'),
+        busType: g('busType'),
+        journeyFrom: g('journeyFrom'),
+        journeyTo: g('journeyTo'),
+        route: g('route'),
+        departureTime: g('departureTime'),
+        arrivalTime: g('arrivalTime'),
+        bookingDate: g('bookingDate'),
+        busOperatorPhone: g('busOperatorPhone'),
+        travellerName: g('travellerName'),
+        seatNo: g('seatNo'),
+        phone: g('phone'),
+        numSeats: g('numSeats'),
+        totalAmount: g('totalAmount'),
+        agentPhone: g('agentPhone'),
+      }).catch(e => console.warn('Ticket save failed:', e));
+    }
+    const btn = document.querySelector('.dl-btn');
+    btn.textContent = '⏳ Generating PDF...';
+    btn.disabled = true;
+
+    populatePDF();
+
+    const el = document.getElementById('pdfTemplate');
+    // Temporarily make visible for rendering
+    el.style.left = '0';
+    el.style.top = '0';
+    el.style.zIndex = '9999';
+
+    await new Promise(r => setTimeout(r, 200));
+
+    try {
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: 794,
+        windowWidth: 794
+      });
+
+      const { jsPDF } = window.jspdf;
+      // A4: 210 x 297 mm
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = 210;
+      const pageH = 297;
+
+      const imgW = canvas.width;
+      const imgH = canvas.height;
+      // scale to fit page width
+      const ratio = pageW / (imgW / 2);   // canvas is @2x
+      const scaledH = (imgH / 2) * ratio;
+
+      // If content fits in one page
+      if(scaledH <= pageH){
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pageW, scaledH);
+      } else {
+        // Multi-page support: slice canvas row by row
+        const sliceHeight = Math.floor((pageH / ratio) * 2); // pixels per page
+        let y = 0;
+        let page = 0;
+        while(y < imgH){
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = imgW;
+          sliceCanvas.height = Math.min(sliceHeight, imgH - y);
+          const ctx = sliceCanvas.getContext('2d');
+          ctx.drawImage(canvas, 0, y, imgW, sliceCanvas.height, 0, 0, imgW, sliceCanvas.height);
+          if(page > 0) pdf.addPage();
+          const sliceScaledH = (sliceCanvas.height / 2) * ratio;
+          pdf.addImage(sliceCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pageW, sliceScaledH);
+          y += sliceHeight;
+          page++;
+        }
+      }
+
+      const refNo = document.getElementById('refNo').value || 'KT-Ticket';
+      const fileName = `${refNo.replace(/[^a-zA-Z0-9-]/g,'')}_ETicket.pdf`;
+      const pdfBlob = pdf.output('blob');
+
+      // Share or download
+      let shared = false;
+      try {
+        const shareFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+          await navigator.share({ files: [shareFile], title: 'E-Ticket - King Travel', text: `E-Ticket: ${refNo}` });
+          shared = true;
+        }
+      } catch (shareErr) {
+        if (shareErr.name === 'AbortError') shared = true; // user cancelled — don't download
+      }
+      if (!shared) {
+        // Fallback: direct download (desktop or unsupported browser)
+        const url = URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a'); a.href = url; a.download = fileName; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      }
+
+    } catch(err){
+      console.error(err);
+      alert('PDF generation failed. Please try again.');
+    }
+
+    // Hide template again
+    el.style.left = '-9999px';
+    el.style.zIndex = '-1';
+
+    btn.innerHTML = `<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> ⬇️ Download / Share PDF (E-Ticket)`;
+    btn.disabled = false;
+  }
+
+  // ── HISTORY FUNCTIONS ──
+  function openHistory() {
+    const overlay = document.getElementById('histOverlay');
+    overlay.classList.add('open');
+    loadHistory();
+  }
+  function closeHistory() {
+    document.getElementById('histOverlay').classList.remove('open');
+  }
+  function closeHistoryOutside(e) {
+    if(e.target === document.getElementById('histOverlay')) closeHistory();
+  }
+  async function loadHistory() {
+    document.getElementById('histLoading').style.display = 'block';
+    document.getElementById('histEmpty').style.display = 'none';
+    document.getElementById('histTableWrap').style.display = 'none';
+
+    if(typeof window.loadTicketsFromFirestore !== 'function') {
+      document.getElementById('histLoading').textContent = '⚠️ Firebase not loaded yet. Please wait and try again.';
+      return;
+    }
+    const tickets = await window.loadTicketsFromFirestore();
+    document.getElementById('histLoading').style.display = 'none';
+
+    if(!tickets || tickets.length === 0) {
+      document.getElementById('histEmpty').style.display = 'block';
+      document.getElementById('histCount').textContent = '0 tickets';
+      return;
+    }
+
+    const tbody = document.getElementById('histTbody');
+    tbody.innerHTML = '';
+    tickets.forEach((t, i) => {
+      const savedAt = t.savedAt ? (t.savedAt.toDate ? t.savedAt.toDate().toLocaleString('en-GB') : t.savedAt) : '—';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td style="color:var(--gray-400)">${i+1}</td>
+        <td><span class="hist-ref-tag">${t.refNo || '—'}</span></td>
+        <td style="color:#92600a;font-size:0.8rem">${t.refNoFrom || '—'}</td>
+        <td style="white-space:nowrap">${savedAt}</td>
+        <td>${t.travellerName || '—'}</td>
+        <td>${t.phone || '—'}</td>
+        <td style="white-space:nowrap">${t.departureTime ? t.departureTime.replace('T',' ') : '—'}</td>
+        <td class="hist-amount">${t.totalAmount || '—'}</td>
+        <td><button class="hist-del-btn" onclick="deleteTicket('${t.id}', this)">🗑 Delete</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+    document.getElementById('histTableWrap').style.display = 'block';
+    document.getElementById('histCount').textContent = `${tickets.length} ticket${tickets.length > 1 ? 's' : ''} saved`;
+  }
+
+
+  async function deleteTicket(id, btn) {
+    if(!confirm('ဒီ ticket ကို ဖျက်မှာ သေချာပါသလား?')) return;
+    btn.disabled = true;
+    btn.textContent = '⏳...';
+    if(typeof window.deleteTicketFromFirestore !== 'function') {
+      alert('Firebase မချိတ်ရသေးပါ။');
+      btn.disabled = false;
+      btn.textContent = '🗑 Delete';
+      return;
+    }
+    const ok = await window.deleteTicketFromFirestore(id);
+    if(ok) {
+      const row = btn.closest('tr');
+      row.style.opacity = '0';
+      row.style.transition = 'opacity 0.3s';
+      setTimeout(() => {
+        row.remove();
+        // update count
+        const tbody = document.getElementById('histTbody');
+        const remaining = tbody.querySelectorAll('tr').length;
+        document.getElementById('histCount').textContent =
+          remaining + ' ticket' + (remaining !== 1 ? 's' : '') + ' saved';
+        if(remaining === 0) {
+          document.getElementById('histTableWrap').style.display = 'none';
+          document.getElementById('histEmpty').style.display = 'block';
+        }
+      }, 300);
+    } else {
+      alert('ဖျက်မရပါ။ ထပ်ကြိုးစားပါ။');
+      btn.disabled = false;
+      btn.textContent = '🗑 Delete';
+    }
+  }
+
+</script>
+
+<!-- ═══════════════ HISTORY MODAL ═══════════════ -->
+<div class="hist-overlay" id="histOverlay" onclick="closeHistoryOutside(event)">
+  <div class="hist-modal" id="histModal">
+    <div class="hist-header">
+      <div class="hist-header-title">
+        <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Ticket History
+      </div>
+      <button class="hist-close-btn" onclick="closeHistory()">✕</button>
+    </div>
+    <div class="hist-body">
+      <div class="hist-loading" id="histLoading">⏳ Loading tickets...</div>
+      <div class="hist-empty" id="histEmpty" style="display:none">No tickets saved yet.</div>
+      <div class="hist-table-wrap" id="histTableWrap" style="display:none">
+        <table class="hist-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Ref No</th>
+              <th>Ref From</th>
+              <th>Saved Date</th>
+              <th>Customer Name</th>
+              <th>Phone</th>
+              <th>Travel Date</th>
+              <th>Total Amount</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="histTbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="hist-footer" id="histCount">—</div>
+  </div>
+</div>
+
+
+</div>
+
+<!-- ══ BOTTOM NAV ══ -->
+<nav class="app-shell-nav" style="display:none">
+  <button class="shell-tab active" id="shell-pos" onclick="switchShell('pos')">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><rect x="2" y="5" width="16" height="11" rx="2"/><path d="M2 8h16"/><circle cx="10" cy="13" r="1.5"/></svg>
+    <span>POS</span>
+  </button>
+  <button class="shell-tab" id="shell-ticket" onclick="switchShell('ticket')">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M3 7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 0 3V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-1.5a1.5 1.5 0 0 0 0-3V7z"/><path d="M8 10h4" stroke-dasharray="2 1"/></svg>
+    <span>E-Ticket</span>
+  </button>
+</nav>
+
+
+<!-- ══ TICKET SCRIPTS ══ -->
+<script>
+
+  // ── Sync hotline display ──
+  document.getElementById('agentPhone').addEventListener('input', function(){
+    document.getElementById('refHotlineDisplay').textContent = this.value;
+  });
+
+  // ── Sync bus operator name → notice tag ──
+  document.getElementById('busOperator').addEventListener('input', function(){
+    const tag = document.getElementById('noticeOperatorTag');
+    tag.textContent = this.value.trim() || 'Bus Operator';
+  });
+
+  // ── Logo handler ──
+  let logoDataURL = '';
+  function handleLogo(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      logoDataURL = ev.target.result;
+      // Form header
+      const prev = document.getElementById('logoPreview');
+      prev.src = logoDataURL; prev.style.display = 'block';
+      document.getElementById('logoPlaceholderIcon').style.display = 'none';
+      // Form footer
+      const fPrev = document.getElementById('footerLogoPreview');
+      fPrev.src = logoDataURL; fPrev.style.display = 'block';
+      document.getElementById('footerLogoPlaceholder').style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Format datetime for display ──
+  function fmtDateTime(val){
+    if(!val) return '—';
+    const d = new Date(val);
+    if(isNaN(d)) return val;
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    let h = d.getHours(), m = d.getMinutes();
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    const mm = m < 10 ? '0'+m : m;
+    return `${h}:${mm} ${ampm}  (${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()})`;
+  }
+  function fmtDate(val){
+    if(!val) return '—';
+    const d = new Date(val+'T00:00:00');
+    if(isNaN(d)) return val;
+    return `${d.getDate().toString().padStart(2,'0')}.${(d.getMonth()+1).toString().padStart(2,'0')}.${d.getFullYear()}`;
+  }
+  function populatePDF(){
+    const g = id => document.getElementById(id).value;
+    const s = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val || '—'; };
+
+    s('pdf-refNo', g('refNo') || '#KT-000000');
+    const refFrom = g('refNoFrom');
+    const refFromWrap = document.getElementById('pdf-refNoFrom-wrap');
+    if(refFrom.trim()) {
+      s('pdf-refNoFrom', refFrom);
+      refFromWrap.style.display = 'inline';
+    } else {
+      refFromWrap.style.display = 'none';
+    }
+    s('pdf-agentPhone', g('agentPhone') || '09446627892');
+    s('pdf-busOperator', g('busOperator'));
+    s('pdf-busType', g('busType'));
+    s('pdf-from', g('journeyFrom'));
+    s('pdf-to', g('journeyTo'));
+    s('pdf-route', g('route'));
+    s('pdf-departure', fmtDateTime(g('departureTime')));
+    s('pdf-arrival',   fmtDateTime(g('arrivalTime')));
+    s('pdf-bookingDate', fmtDate(g('bookingDate')));
+    s('pdf-busOpPhone', g('busOperatorPhone'));
+    s('pdf-travellerName', g('travellerName'));
+    s('pdf-seatNo', g('seatNo'));
+    s('pdf-phone', g('phone'));
+    s('pdf-special', g('specialRequest') || '—');
+    s('pdf-numSeats', g('numSeats'));
+    s('pdf-totalAmount', g('totalAmount'));
+
+    // Notice
+    const noticeText = g('noticeText');
+    const noticeWrap = document.getElementById('pdf-notice-wrap');
+    if(noticeText.trim()){
+      s('pdf-noticeOperator', g('busOperator') || 'Bus Operator');
+      const ntEl = document.getElementById('pdf-noticeText');
+      if(ntEl) ntEl.textContent = noticeText;
+      noticeWrap.style.display = 'block';
+    } else {
+      noticeWrap.style.display = 'none';
+    }
+
+    // Logo in PDF header
+    const pdfLogoImg = document.getElementById('pdfLogoImg');
+    const pdfLogoIcon = document.getElementById('pdfLogoIcon');
+    if(logoDataURL){
+      pdfLogoImg.src = logoDataURL; pdfLogoImg.style.display = 'block';
+      pdfLogoIcon.style.display = 'none';
+    } else {
+      pdfLogoImg.style.display = 'none';
+      pdfLogoIcon.style.display = 'block';
+    }
+    // Logo in PDF footer
+    const pdfFLogoImg = document.getElementById('pdfFooterLogoImg');
+    const pdfFLogoIcon = document.getElementById('pdfFooterLogoIcon');
+    if(logoDataURL){
+      pdfFLogoImg.src = logoDataURL; pdfFLogoImg.style.display = 'block';
+      pdfFLogoIcon.style.display = 'none';
+    } else {
+      pdfFLogoImg.style.display = 'none';
+      pdfFLogoIcon.style.display = 'block';
+    }
+  }
+
+  async function downloadPDF(){
+    // Auto-save to Firestore (fire-and-forget — don't block PDF generation)
+    if(typeof window.saveTicketToFirestore === 'function') {
+      const g = id => document.getElementById(id).value;
+      window.saveTicketToFirestore({
+        refNo: g('refNo'),
+        refNoFrom: g('refNoFrom'),
+        busOperator: g('busOperator'),
+        busType: g('busType'),
+        journeyFrom: g('journeyFrom'),
+        journeyTo: g('journeyTo'),
+        route: g('route'),
+        departureTime: g('departureTime'),
+        arrivalTime: g('arrivalTime'),
+        bookingDate: g('bookingDate'),
+        busOperatorPhone: g('busOperatorPhone'),
+        travellerName: g('travellerName'),
+        seatNo: g('seatNo'),
+        phone: g('phone'),
+        numSeats: g('numSeats'),
+        totalAmount: g('totalAmount'),
+        agentPhone: g('agentPhone'),
+      }).catch(e => console.warn('Ticket save failed:', e));
+    }
+    const btn = document.querySelector('.dl-btn');
+    btn.textContent = '⏳ Generating PDF...';
+    btn.disabled = true;
+
+    populatePDF();
+
+    const el = document.getElementById('pdfTemplate');
+    // Temporarily make visible for rendering
+    el.style.left = '0';
+    el.style.top = '0';
+    el.style.zIndex = '9999';
+
+    await new Promise(r => setTimeout(r, 200));
+
+    try {
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: 794,
+        windowWidth: 794
+      });
+
+      const { jsPDF } = window.jspdf;
+      // A4: 210 x 297 mm
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = 210;
+      const pageH = 297;
+
+      const imgW = canvas.width;
+      const imgH = canvas.height;
+      // scale to fit page width
+      const ratio = pageW / (imgW / 2);   // canvas is @2x
+      const scaledH = (imgH / 2) * ratio;
+
+      // If content fits in one page
+      if(scaledH <= pageH){
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pageW, scaledH);
+      } else {
+        // Multi-page support: slice canvas row by row
+        const sliceHeight = Math.floor((pageH / ratio) * 2); // pixels per page
+        let y = 0;
+        let page = 0;
+        while(y < imgH){
+          const sliceCanvas = document.createElement('canvas');
+          sliceCanvas.width = imgW;
+          sliceCanvas.height = Math.min(sliceHeight, imgH - y);
+          const ctx = sliceCanvas.getContext('2d');
+          ctx.drawImage(canvas, 0, y, imgW, sliceCanvas.height, 0, 0, imgW, sliceCanvas.height);
+          if(page > 0) pdf.addPage();
+          const sliceScaledH = (sliceCanvas.height / 2) * ratio;
+          pdf.addImage(sliceCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, pageW, sliceScaledH);
+          y += sliceHeight;
+          page++;
+        }
+      }
+
+      const refNo = document.getElementById('refNo').value || 'KT-Ticket';
+      const fileName = `${refNo.replace(/[^a-zA-Z0-9-]/g,'')}_ETicket.pdf`;
+      const pdfBlob = pdf.output('blob');
+
+      // Share or download
+      let shared = false;
+      try {
+        const shareFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+          await navigator.share({ files: [shareFile], title: 'E-Ticket - King Travel', text: `E-Ticket: ${refNo}` });
+          shared = true;
+        }
+      } catch (shareErr) {
+        if (shareErr.name === 'AbortError') shared = true; // user cancelled — don't download
+      }
+      if (!shared) {
+        // Fallback: direct download (desktop or unsupported browser)
+        const url = URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a'); a.href = url; a.download = fileName; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      }
+
+    } catch(err){
+      console.error(err);
+      alert('PDF generation failed. Please try again.');
+    }
+
+    // Hide template again
+    el.style.left = '-9999px';
+    el.style.zIndex = '-1';
+
+    btn.innerHTML = `<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> ⬇️ Download / Share PDF (E-Ticket)`;
+    btn.disabled = false;
+  }
+
+  // ── HISTORY FUNCTIONS ──
+  function openHistory() {
+    const overlay = document.getElementById('histOverlay');
+    overlay.classList.add('open');
+    loadHistory();
+  }
+  function closeHistory() {
+    document.getElementById('histOverlay').classList.remove('open');
+  }
+  function closeHistoryOutside(e) {
+    if(e.target === document.getElementById('histOverlay')) closeHistory();
+  }
+  async function loadHistory() {
+    document.getElementById('histLoading').style.display = 'block';
+    document.getElementById('histEmpty').style.display = 'none';
+    document.getElementById('histTableWrap').style.display = 'none';
+
+    if(typeof window.loadTicketsFromFirestore !== 'function') {
+      document.getElementById('histLoading').textContent = '⚠️ Firebase not loaded yet. Please wait and try again.';
+      return;
+    }
+    const tickets = await window.loadTicketsFromFirestore();
+    document.getElementById('histLoading').style.display = 'none';
+
+    if(!tickets || tickets.length === 0) {
+      document.getElementById('histEmpty').style.display = 'block';
+      document.getElementById('histCount').textContent = '0 tickets';
+      return;
+    }
+
+    const tbody = document.getElementById('histTbody');
+    tbody.innerHTML = '';
+    tickets.forEach((t, i) => {
+      const savedAt = t.savedAt ? (t.savedAt.toDate ? t.savedAt.toDate().toLocaleString('en-GB') : t.savedAt) : '—';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td style="color:var(--gray-400)">${i+1}</td>
+        <td><span class="hist-ref-tag">${t.refNo || '—'}</span></td>
+        <td style="color:#92600a;font-size:0.8rem">${t.refNoFrom || '—'}</td>
+        <td style="white-space:nowrap">${savedAt}</td>
+        <td>${t.travellerName || '—'}</td>
+        <td>${t.phone || '—'}</td>
+        <td style="white-space:nowrap">${t.departureTime ? t.departureTime.replace('T',' ') : '—'}</td>
+        <td class="hist-amount">${t.totalAmount || '—'}</td>
+        <td><button class="hist-del-btn" onclick="deleteTicket('${t.id}', this)">🗑 Delete</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+    document.getElementById('histTableWrap').style.display = 'block';
+    document.getElementById('histCount').textContent = `${tickets.length} ticket${tickets.length > 1 ? 's' : ''} saved`;
+  }
+
+
+  async function deleteTicket(id, btn) {
+    if(!confirm('ဒီ ticket ကို ဖျက်မှာ သေချာပါသလား?')) return;
+    btn.disabled = true;
+    btn.textContent = '⏳...';
+    if(typeof window.deleteTicketFromFirestore !== 'function') {
+      alert('Firebase မချိတ်ရသေးပါ။');
+      btn.disabled = false;
+      btn.textContent = '🗑 Delete';
+      return;
+    }
+    const ok = await window.deleteTicketFromFirestore(id);
+    if(ok) {
+      const row = btn.closest('tr');
+      row.style.opacity = '0';
+      row.style.transition = 'opacity 0.3s';
+      setTimeout(() => {
+        row.remove();
+        // update count
+        const tbody = document.getElementById('histTbody');
+        const remaining = tbody.querySelectorAll('tr').length;
+        document.getElementById('histCount').textContent =
+          remaining + ' ticket' + (remaining !== 1 ? 's' : '') + ' saved';
+        if(remaining === 0) {
+          document.getElementById('histTableWrap').style.display = 'none';
+          document.getElementById('histEmpty').style.display = 'block';
+        }
+      }, 300);
+    } else {
+      alert('ဖျက်မရပါ။ ထပ်ကြိုးစားပါ။');
+      btn.disabled = false;
+      btn.textContent = '🗑 Delete';
+    }
+  }
+
+
+</script>
+
+<!-- ══ SHELL SWITCHER ══ -->
+<script>
+function switchShell(tab) {
+  // Hide all sections first
+  document.querySelectorAll('.app-section').forEach(s => {
+    s.classList.remove('active');
+    s.style.display = 'none';
+  });
+  document.querySelectorAll('.shell-tab').forEach(t => t.classList.remove('active'));
+  // Show selected section
+  const target = document.getElementById('section-' + tab);
+  if(target){ target.classList.add('active'); target.style.display = ''; }
+  document.getElementById('shell-' + tab).classList.add('active');
+  window.scrollTo(0, 0);
+}
+</script>
+
+</body>
+</html>
